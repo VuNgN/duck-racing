@@ -277,12 +277,35 @@ function updateCount(){
 // Tiếng vịt được tổng hợp bằng WebAudio, không cần file âm thanh.
 // Trình duyệt chỉ cho phát tiếng sau khi người dùng bấm vào trang.
 let audio = null, soundOn = false, muted = false, nextQuack = 0, cheered = 0;
+// Hai đoạn tiếng vịt phát xen nhau trong lúc đua. Nếu không tải được file thì dùng tiếng tổng hợp.
+let clips = [], clipsAsked = false, playing = null, clipTurn = 0;
+function loadClips(){
+  if(clipsAsked) return;
+  clipsAsked = true;
+  ['quack-1.wav','quack-2.wav'].forEach((file,k)=>fetch(file)
+    .then(r=>{if(!r.ok) throw Error(file);return r.arrayBuffer()})
+    .then(data=>audio.decodeAudioData(data))
+    .then(buffer=>{clips[k]=buffer})
+    .catch(e=>console.warn('Không tải được',file,e)));
+}
+function stopClip(){
+  if(playing){const old=playing;playing=null;old.stop()}
+}
+function playClip(){
+  const ready=clips.filter(Boolean);
+  const src=audio.createBufferSource(), g=audio.createGain();
+  src.buffer=ready[clipTurn++%ready.length]; g.gain.value=.8;
+  src.connect(g).connect(audio.destination);
+  src.onended=()=>{if(playing===src) playing=null};
+  playing=src; src.start();
+}
 function setSound(on){
   if(on){
-    try{audio = audio || new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}
+    try{audio = audio || new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{});loadClips()}
     catch(e){on=false}
   }
   soundOn = on;
+  if(!on) stopClip();
   $('sound').textContent = on ? '🔊 Tắt tiếng vịt' : '🔇 Bật tiếng vịt';
   $('sound').setAttribute('aria-pressed', on);
 }
@@ -378,15 +401,20 @@ function quacks(ms, done){
   // Mỗi con trong top 3 về đích thì kêu hai tiếng to.
   const top=Math.min(3,done);
   if(top>cheered){ if(cheered>=0){quack(0,.55);quack(.27,.55)} cheered=top }
-  if(ms>=COUNTDOWN-1000 && done<3 && performance.now()>=nextQuack){
-    if(soundOn && audio && audio.state==='running')
-      chatter(audio, audio.currentTime, Math.random()<.45 ? 1 : 2+Math.floor(Math.random()*3), .22);
+  const racing = ms>=COUNTDOWN-1000 && done<3;
+  if(!racing){stopClip();return}
+  if(!soundOn || !audio || audio.state!=='running') return;
+  if(clips.some(Boolean)){
+    if(!playing) playClip();
+  }else if(performance.now()>=nextQuack){
+    chatter(audio, audio.currentTime, Math.random()<.45 ? 1 : 2+Math.floor(Math.random()*3), .22);
     nextQuack = performance.now()+350+Math.random()*750;
   }
 }
 
 function render(){
   cancelAnimationFrame(raf);
+  stopClip();
   const running = !!(race && race.startAt), waiting = !!race && !running;
   $('histbtn').hidden = !owner;
   $('hist').hidden = true;
@@ -656,7 +684,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       room = hostId = stop = null; race = null; owner = false;
       inRoom = false; players = {}; gameMode = 'list';
       $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf); stopClip();
       ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
       $('board').textContent='';
       $('home').hidden=false;
