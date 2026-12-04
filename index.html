@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Đua Vịt Happy Hour</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&display=swap">
+<style>
+:root{--bg:#eaf6f4;--card:#fff;--ink:#123c45;--mute:#527078;--accent:#ff7a3d;--sun:#ffd23f;--line:#c8e2df}
+@media (prefers-color-scheme:dark){:root{--bg:#0d2328;--card:#15343b;--ink:#eefaf8;--mute:#9fc0c4;--line:#27505a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 "Baloo 2",system-ui,sans-serif;padding:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+main{max-width:1200px;margin:auto}
+h1{margin:0;font-size:clamp(26px,4vw,40px);font-weight:800}
+button{font:700 16px "Baloo 2",system-ui,sans-serif;border:2px solid var(--ink);border-radius:999px;padding:8px 18px;background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--accent);color:#231000;border-color:#231000}
+button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap}
+#status{color:var(--mute);margin:0 0 10px}
+#setup{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
+#names{width:100%;min-height:180px;font:500 16px "Baloo 2",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:10px;margin:8px 0}
+</style>
+<header>
+  <h1>🦆 Đua Vịt Happy Hour</h1>
+  <div class="bar">
+    <button id="again" hidden>Đua ván mới</button>
+    <button id="full">Toàn màn hình</button>
+  </div>
+</header>
+<p id="status" role="status">Đang kết nối…</p>
+<section id="setup" hidden>
+  <label for="names"><b>Danh sách người chơi</b> (mỗi dòng một tên, mỗi người một con vịt)</label>
+  <textarea id="names" placeholder="An&#10;Bình&#10;Chi"></textarea>
+  <div class="bar">
+    <button class="go" id="open">Sẵn sàng: cho mọi người xem tên</button>
+    <button id="sample">Điền 30 tên mẫu</button>
+    <span id="count"></span>
+  </div>
+</section>
+<style>
+#ready{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
+#ready h2{margin:0 0 8px}
+#dur{font:700 16px "Baloo 2",system-ui,sans-serif;background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:7px 12px}
+#hostbar{align-items:center}
+#find{width:min(360px,100%);font:500 16px "Baloo 2",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:8px 14px}
+#list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+#list li{border:2px solid var(--line);border-radius:12px;padding:6px 10px;overflow-wrap:anywhere}
+#list li.hit{background:var(--sun);color:#231000;border-color:#231000;font-weight:800}
+</style>
+<section id="ready" hidden>
+  <h2 id="total"></h2>
+  <input id="find" type="search" placeholder="Gõ tên của bạn để tìm" aria-label="Tìm tên">
+  <p id="found" role="status"></p>
+  <ul id="list"></ul>
+  <div class="bar" id="hostbar">
+    <label>Thời gian đua
+      <select id="dur">
+        <option value="20">20 giây</option>
+        <option value="30" selected>30 giây</option>
+        <option value="45">45 giây</option>
+        <option value="60">1 phút</option>
+        <option value="90">1 phút rưỡi</option>
+        <option value="120">2 phút</option>
+      </select>
+    </label>
+    <button class="go" id="start">Xuất phát!</button>
+    <button id="edit">Sửa danh sách</button>
+  </div>
+</section>
+<style>
+#board{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-height:36px}
+.chip{background:var(--card);border:2px solid var(--line);border-radius:999px;padding:2px 14px;font-weight:700}
+#pond{position:relative;border-radius:18px;overflow:hidden;border:3px solid var(--ink)}
+canvas{display:block;width:100%}
+#count3{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:110px;font-weight:800;color:#fff;text-shadow:0 4px 0 #123c45;pointer-events:none}
+</style>
+<div id="board" aria-live="polite"></div>
+<div id="pond" hidden><canvas id="c"></canvas><div id="count3"></div></div>
+<style>
+#win{position:fixed;inset:0;background:rgba(5,25,30,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.panel{background:var(--card);border-radius:24px;padding:20px;width:min(640px,100%);text-align:center}
+.podium{display:flex;align-items:flex-end;gap:8px;margin:16px 0}
+.step{flex:1;min-width:0;overflow-wrap:anywhere}
+.step b{display:block;font-size:clamp(18px,3.5vw,28px);line-height:1.2}
+.block{border-radius:12px 12px 0 0;font-size:40px;display:flex;align-items:center;justify-content:center;color:#231000;margin-top:6px}
+</style>
+<div id="win" hidden role="dialog" aria-label="Kết quả">
+  <div class="panel">
+    <h2>🎉 Top 3 nhận quà 🎁</h2>
+    <div class="podium" id="podium"></div>
+    <button id="close">Xem đường đua</button>
+  </div>
+</div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const COLORS = ['#ffd23f','#ff9f43','#ff6b81','#a29bfe','#55efc4','#74b9ff','#fdfdfd','#b8e994'];
+const COUNTDOWN = 10000; // đủ lâu để máy nhận tín hiệu chậm vẫn kịp xem từ đầu
+let db = null, owner = true, race = null, sim = null, shown = false, dismissed = false, raf = 0, writes = 0;
+
+function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+// Thứ tự về đích là một hoán vị ngẫu nhiên đều: ai cũng có cơ hội như nhau.
+function build(names, seed, dur){
+  const r = rng(seed), order = names.map((_,i)=>i);
+  for(let i=order.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  let t = 26;
+  const ducks = names.map(name=>({name}));
+  order.forEach((idx,rank)=>{
+    t += rank===0 ? 0 : rank<4 ? .35+r()*.4 : .1+r()*.3;
+    const d = ducks[idx];
+    d.T = t; d.rank = rank;
+    // tổng |a_k|·kπ < 1 nên vịt không bao giờ bơi lùi
+    d.w = [2,3,5].map(k=>({k, a:(r()*2-1)*.31/(k*Math.PI)}));
+  });
+  // Co giãn để con thứ 3 về đích đúng sau thời gian đã chọn.
+  const f = dur / ducks[order[2]].T;
+  ducks.forEach(d=>d.T*=f);
+  return {ducks, order, end:t*f};
+}
+function pos(d, s){
+  const u = Math.min(1, Math.max(0, s/d.T));
+  if(u>=1) return 1;
+  return u + d.w.reduce((v,w)=>v+w.a*Math.sin(w.k*Math.PI*u),0);
+}
+
+function parseNames(){return $('names').value.split('\n').map(s=>s.trim().slice(0,24)).filter(Boolean).slice(0,60)}
+function updateCount(){
+  const n = parseNames().length;
+  $('count').textContent = n + ' con vịt' + (n<3 ? ' (cần ít nhất 3)' : '');
+  $('open').disabled = n<3;
+  try{localStorage.setItem('duck-names',$('names').value)}catch(e){}
+}
+
+function render(){
+  cancelAnimationFrame(raf);
+  const running = !!(race && race.startAt), waiting = !!race && !running;
+  $('ready').hidden = !waiting;
+  $('hostbar').hidden = !owner;
+  $('start').disabled = $('edit').disabled = false;
+  $('setup').hidden = !(owner && !race);
+  $('again').hidden = !(owner && running);
+  $('pond').hidden = !running;
+  $('win').hidden = true;
+  $('board').textContent = '';
+  $('count3').textContent = '';
+  shown = dismissed = false;
+  if(waiting){
+    $('status').textContent = owner ? 'Chờ mọi người kiểm tra tên, đủ rồi thì bấm Xuất phát.' : 'Kiểm tra xem đã có tên bạn chưa. Thiếu thì báo chủ trò nhé.';
+    $('total').textContent = '✅ Sẵn sàng: '+race.names.length+' con vịt';
+    $('list').replaceChildren(...race.names.map((n,i)=>{const li=document.createElement('li');li.textContent=(i+1)+'. '+n;li.dataset.name=n;return li}));
+    find();
+    return;
+  }
+  if(!running){
+    $('status').textContent = owner ? 'Nhập tên mọi người rồi bấm Xuất phát.' : 'Đang chờ chủ trò cho vịt xuất phát…';
+    return;
+  }
+  sim = build(race.names, race.seed, race.dur);
+  frame();
+}
+
+// Tìm không phân biệt hoa thường và dấu tiếng Việt.
+const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/gi,'d').toLowerCase().trim();
+function find(){
+  const q = fold($('find').value); let n = 0;
+  for(const li of $('list').children){const hit=!!q&&fold(li.dataset.name).includes(q);li.classList.toggle('hit',hit);if(hit)n++}
+  $('found').textContent = !q ? '' : n ? 'Tìm thấy '+n+' tên (được tô vàng).' : 'Chưa có tên này.';
+}
+
+function frame(){
+  const ms = Date.now() - race.startAt, s = Math.max(0,(ms-COUNTDOWN)/1000);
+  $('count3').textContent = ms<COUNTDOWN-1000 ? Math.min(9,Math.ceil((COUNTDOWN-1000-ms)/1000)) : ms<COUNTDOWN ? 'GO!' : '';
+  draw(s);
+  const done = sim.order.filter(i=>sim.ducks[i].T<=s);
+  const lead = done.length>=3 ? sim.order.slice(0,3)
+    : sim.ducks.map((d,i)=>i).sort((a,b)=>{const A=sim.ducks[a],B=sim.ducks[b];return (pos(B,s)-pos(A,s))||(A.T-B.T)}).slice(0,3);
+  const key = lead.join()+(s>0);
+  if($('board').dataset.key!==key || !$('board').children.length){
+    $('board').dataset.key = key;
+    $('board').replaceChildren(...(s>0?lead:[]).map((i,k)=>{
+      const e=document.createElement('span');e.className='chip';e.textContent=['🥇','🥈','🥉'][k]+' '+sim.ducks[i].name;return e}));
+  }
+  $('status').textContent = ms<COUNTDOWN ? 'Chuẩn bị…' : done.length>=3 ? 'Đã có top 3!' : 'Đang đua: '+race.names.length+' con vịt';
+  if(done.length>=3 && !shown && s>sim.ducks[sim.order[2]].T+1.2){shown=true; if(!dismissed) podium()}
+  if(s < sim.end+2) raf = requestAnimationFrame(frame);
+}
+
+function podium(){
+  $('podium').replaceChildren(...[1,0,2].map(k=>{
+    const step=document.createElement('div');step.className='step';
+    const b=document.createElement('b');b.textContent=sim.ducks[sim.order[k]].name;
+    const block=document.createElement('div');block.className='block';
+    block.textContent=['🥇','🥈','🥉'][k];
+    block.style.height=[150,110,80][k]+'px';
+    block.style.background=['#ffd23f','#d5dee3','#e8a56b'][k];
+    step.append(b,block);return step}));
+  $('win').hidden=false;
+}
+
+function draw(s){
+  const cv=$('c'), n=sim.ducks.length, W=cv.parentElement.clientWidth;
+  const H=Math.max(17,Math.min(52,(innerHeight-190)/n)), h=H*n+12, dpr=devicePixelRatio||1;
+  if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(h*dpr);cv.style.height=h+'px'}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  g.fillStyle='#4bb8d4';g.fillRect(0,0,W,h);
+  for(let i=0;i<n;i++){if(i%2){g.fillStyle='rgba(255,255,255,.10)';g.fillRect(0,6+i*H,W,H)}}
+  const size=Math.min(H*1.1,40), label=Math.min(130,W*.24);
+  const x0=label+size*.7, x1=W-size*.9-14;
+  // vạch đích ca-rô
+  for(let y=0;y<h;y+=7)for(let c=0;c<2;c++){g.fillStyle=((y/7+c)%2)?'#111':'#fff';g.fillRect(x1+size*.6+c*7,y,7,7)}
+  g.textBaseline='middle';
+  sim.ducks.forEach((d,i)=>{
+    const p=pos(d,s), moving=s>0&&p<1;
+    const x=x0+(x1-x0)*p, y=6+i*H+H/2+(moving?Math.sin(s*9+i)*H*.07:0);
+    if(moving){g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=2;g.beginPath();g.moveTo(x-size*.55,y+size*.22);g.lineTo(x-size*(.9+.15*Math.sin(s*12+i)),y+size*.22);g.stroke()}
+    duck(g,x,y,size,COLORS[i%COLORS.length]);
+    g.font='700 '+Math.max(12,Math.min(17,H*.62))+'px "Baloo 2",sans-serif';
+    g.fillStyle='#062a33';
+    let t=d.name; while(t.length>1 && g.measureText(t).width>label-8) t=t.slice(0,-2)+'…';
+    g.fillText(t,8,6+i*H+H/2);
+    if(p>=1&&d.rank<3){g.font=size*.7+'px sans-serif';g.fillText(['🥇','🥈','🥉'][d.rank],x-size*1.4,y)}
+  });
+}
+function duck(g,x,y,s,color){
+  const dot=(cx,cy,rx,ry,f)=>{g.fillStyle=f;g.beginPath();g.ellipse(x+cx*s,y+cy*s,rx*s,ry*s,0,0,7);g.fill()};
+  g.lineWidth=1;
+  dot(-.08,.1,.4,.25,color);
+  dot(.22,-.17,.2,.2,color);
+  g.fillStyle='#ff7a1a';g.beginPath();g.moveTo(x+s*.39,y-s*.2);g.lineTo(x+s*.6,y-s*.12);g.lineTo(x+s*.39,y-s*.07);g.fill();
+  dot(-.14,.08,.2,.11,'rgba(0,0,0,.14)');
+  dot(.27,-.22,.04,.04,'#111');
+}
+
+async function send(next){
+  if(!db){race=next;render();return}
+  $('open').disabled=$('start').disabled=$('edit').disabled=$('again').disabled=true;
+  writes++;
+  try{await db.doc('race/current').set(next||{names:[],seed:0,startAt:0})}
+  catch(e){$('status').textContent='Không gửi được lên máy chủ, bạn thử bấm lại nhé.'}
+  $('again').disabled=$('start').disabled=$('edit').disabled=false; updateCount();
+}
+
+$('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
+$('start').onclick=()=>send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Date.now(),dur:+$('dur').value});
+$('edit').onclick=()=>send(null);
+$('find').oninput=find;
+$('again').onclick=()=>send(null);
+$('close').onclick=()=>{dismissed=true;$('win').hidden=true};
+$('names').oninput=updateCount;
+$('sample').onclick=()=>{$('names').value=Array.from({length:30},(_,i)=>'Vịt số '+(i+1)).join('\n');updateCount()};
+$('full').onclick=()=>{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch(()=>{})};
+addEventListener('resize',()=>{if(race&&race.startAt&&sim){cancelAnimationFrame(raf);frame()}});
+try{$('names').value=localStorage.getItem('duck-names')||''}catch(e){}
+updateCount();
+
+(async()=>{
+  const use = n => window.claude ? window.claude.use(n).catch(()=>null) : Promise.resolve(null);
+  const [d,user] = await Promise.all([use('db'),use('user')]);
+  db=d;
+  if(!db){
+    // Trên claude.ai mà không đồng bộ được thì không cho chạy cuộc đua riêng, tránh ra kết quả khác nhau.
+    if(window.claude){$('status').textContent='Chưa kết nối được cuộc đua. Bạn đăng nhập Claude rồi tải lại trang, hoặc xem trên màn hình chiếu nhé.';return}
+    render();return;
+  }
+  owner = user ? !!(await user.isOwner()) : false;
+  render();
+  let last='';
+  const apply = snap => {
+    const v = snap && (typeof snap.data==='function' ? snap.data() : snap.data);
+    const next = v && Array.isArray(v.names) && v.names.length>=3 ? {names:v.names.slice(0,60).map(String),seed:v.seed>>>0,startAt:+v.startAt,dur:Math.min(120,Math.max(20,+v.dur||30))} : null;
+    const key=JSON.stringify(next);
+    if(key===last) return;
+    last=key; race=next; render();
+  };
+  const ref = db.doc('race/current');
+  ref.onSnapshot(apply,()=>{$('status').textContent='Mất kết nối. Bạn tải lại trang nhé.'});
+  // Kênh đẩy trực tiếp có thể chậm hoặc im lặng, nên máy nào cũng tự hỏi lại mỗi 3 giây.
+  {
+    const poll = async () => {
+      let wait = 3000;
+      try{
+        // Bỏ kết quả đọc nếu máy này vừa bấm nút trong lúc đang đọc, để không quay về trạng thái cũ.
+        if(!document.hidden){const before=writes,snap=await ref.get();if(before===writes&&!snap.metadata?.fromCache) apply(snap)}
+      }catch(e){wait=15000}
+      setTimeout(poll,wait);
+    };
+    setTimeout(poll,3000);
+  }
+})();
+</script>
+</body>
+</html>
