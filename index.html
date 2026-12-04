@@ -397,6 +397,26 @@ function chatter(ctx, t, count, vol){
     t += .24-i*.012+Math.random()*.03;
   }
 }
+// Đếm ngược: mỗi số một tiếng "tích", ba số cuối cao dần, "GO!" là tiếng dài.
+let lastTick = '';
+function beep(freq, len, vol, delay=0){
+  const t=audio.currentTime+delay, o=audio.createOscillator(), g=audio.createGain();
+  o.type='triangle'; o.frequency.value=freq;
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+.01);
+  g.gain.setValueAtTime(vol,t+len*.6);
+  g.gain.exponentialRampToValueAtTime(.0001,t+len);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t+len+.02);
+}
+function countdownSound(label){
+  label=String(label);
+  if(!label || label===lastTick || !soundOn || !audio || audio.state!=='running') return;
+  lastTick=label;
+  if(label==='GO!'){beep(1320,.7,.4);beep(1760,.7,.2)}
+  else if(+label<=3) beep([990,880,784][label-1],.22,.4);
+  else beep(520,.12,.25);
+}
+
 function quacks(ms, done){
   // Mỗi con trong top 3 về đích thì kêu hai tiếng to.
   const top=Math.min(3,done);
@@ -435,6 +455,7 @@ function render(){
   $('count3').textContent = '';
   shown = dismissed = false;
   cheered = -1;
+  lastTick = '';
   finished = 0;
   $('rank').hidden = $('results').hidden = true;
   if(open){
@@ -471,6 +492,7 @@ function frame(){
   draw(s);
   const done = sim.order.filter(i=>sim.ducks[i].T<=s);
   if(cheered<0) cheered = Math.min(3,done.length); // vào xem muộn thì không kêu bù
+  countdownSound($('count3').textContent);
   quacks(ms, done.length);
   if(done.length!==finished){finished=done.length;if(!$('rank').hidden)ranking()}
   $('results').hidden = !finished;
