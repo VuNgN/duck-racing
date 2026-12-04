@@ -11,7 +11,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 "Baloo 2",system-ui,sans-serif;padding:16px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-main{max-width:1200px;margin:auto}
+main{max-width:1200px;margin:auto;min-height:calc(100vh - 32px);display:flex;flex-direction:column}
+main>section{margin-bottom:14px}
 h1{margin:0;font-size:clamp(26px,4vw,40px);font-weight:800}
 button{font:700 16px "Baloo 2",system-ui,sans-serif;border:2px solid var(--ink);border-radius:999px;padding:8px 18px;background:var(--card);color:var(--ink);cursor:pointer}
 #leave{background:#d32f2f;color:#fff;border-color:#7f1414}
@@ -23,7 +24,7 @@ button:disabled{opacity:.5;cursor:default}
 <body>
 <main>
 <style>
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding-bottom:10px;margin-bottom:10px;border-bottom:2px solid var(--line)}
 .bar{display:flex;gap:8px;flex-wrap:wrap}
 #status{color:var(--mute);margin:0 0 10px}
 #setup{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px;margin-bottom:14px}
@@ -31,13 +32,9 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
 </style>
 <header>
   <h1>🦆 Đua Vịt</h1>
-  <div class="bar">
-    <button id="again" hidden>Đua ván mới</button>
-    <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
-    <button id="results" hidden>🏁 Bảng xếp hạng</button>
-    <button id="histbtn" hidden>📜 Lịch sử</button>
-    <button id="login" hidden>Đăng nhập chủ phòng</button>
-    <button id="full">Toàn màn hình</button>
+  <div id="room" hidden>
+    <span>Mã phòng <span id="roomcode"></span></span>
+    <span id="link"></span>
   </div>
 </header>
 <p id="status" role="status">Đang kết nối…</p>
@@ -47,7 +44,7 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
 .mode{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:20px}
 .mode h2{margin:0 0 6px}
 #code{width:100%;font:800 24px "Baloo 2",system-ui,sans-serif;letter-spacing:4px;text-transform:uppercase;text-align:center;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:6px;margin-bottom:10px}
-#room{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+#room{display:flex;gap:4px 12px;flex-wrap:wrap;align-items:center;justify-content:flex-end;background:var(--card);border:2px dashed var(--ink);border-radius:16px;padding:4px 14px}
 #room[hidden]{display:none}
 #roomcode{font-size:24px;font-weight:800;letter-spacing:3px}
 #link{overflow-wrap:anywhere;color:var(--mute)}
@@ -65,14 +62,9 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
     <button class="go">Join: vào phòng</button>
   </form>
 </section>
-<div id="room" hidden>
-  <span>Mã phòng <span id="roomcode"></span></span>
-  <button id="copy">Sao chép link mời</button>
-  <span id="link"></span>
-</div>
 <style>
-#modepick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
-#modepick[hidden],#lobby[hidden],#nameform[hidden],#lobbyhost[hidden]{display:none}
+#modepick{display:flex;gap:6px;flex-wrap:wrap;align-items:center;align-self:flex-start;background:var(--card);border:2px solid var(--line);border-radius:999px;padding:5px 6px 5px 16px;margin-bottom:12px}
+#modepick[hidden],#lobby[hidden],#nameform[hidden]{display:none}
 #modepick button[aria-pressed="true"]{background:var(--sun);color:#231000;border-color:#231000}
 #lobby{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
 #lobby h2{margin:0 0 8px}
@@ -81,8 +73,6 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
 #players li{border:2px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;gap:6px;justify-content:space-between;align-items:center;overflow-wrap:anywhere}
 #players li.me{background:var(--sun);color:#231000;border-color:#231000;font-weight:800}
 #players button{padding:0 9px;font-size:14px}
-#lobbyhost{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-#dur2{font:700 16px "Baloo 2",system-ui,sans-serif;background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:7px 12px}
 </style>
 <div id="modepick" role="group" aria-label="Kiểu chơi" hidden>
   <b>Kiểu chơi:</b>
@@ -98,16 +88,11 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   </form>
   <p id="lobbyinfo" role="status"></p>
   <ul id="players"></ul>
-  <div id="lobbyhost">
-    <label>Thời gian đua <select id="dur2"></select></label>
-    <button class="go" id="start2">Xuất phát!</button>
-  </div>
 </section>
 <section id="setup" hidden>
   <label for="names"><b>Danh sách người chơi</b> (mỗi dòng một tên, mỗi người một con vịt)</label>
   <textarea id="names" placeholder="An&#10;Bình&#10;Chi"></textarea>
   <div class="bar">
-    <button class="go" id="open">Sẵn sàng: cho mọi người xem tên</button>
     <button id="sample">Điền 30 tên mẫu</button>
     <span id="count"></span>
   </div>
@@ -115,8 +100,6 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
 <style>
 #ready{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
 #ready h2{margin:0 0 8px}
-#dur{font:700 16px "Baloo 2",system-ui,sans-serif;background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:7px 12px}
-#hostbar{align-items:center}
 #find{width:min(360px,100%);font:500 16px "Baloo 2",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:8px 14px}
 #list{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
 #list li{border:2px solid var(--line);border-radius:12px;padding:6px 10px;overflow-wrap:anywhere}
@@ -127,20 +110,6 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   <input id="find" type="search" placeholder="Gõ tên của bạn để tìm" aria-label="Tìm tên">
   <p id="found" role="status"></p>
   <ul id="list"></ul>
-  <div class="bar" id="hostbar">
-    <label>Thời gian đua
-      <select id="dur">
-        <option value="20">20 giây</option>
-        <option value="30" selected>30 giây</option>
-        <option value="45">45 giây</option>
-        <option value="60">1 phút</option>
-        <option value="90">1 phút rưỡi</option>
-        <option value="120">2 phút</option>
-      </select>
-    </label>
-    <button class="go" id="start">Xuất phát!</button>
-    <button id="edit">Sửa danh sách</button>
-  </div>
 </section>
 <style>
 #board{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;min-height:36px}
@@ -204,7 +173,52 @@ canvas{display:block;width:100%}
     <div><button id="histclose">Đóng</button></div>
   </div>
 </div>
-<div style="text-align:center;margin-top:20px"><button id="leave" hidden>Rời phòng</button></div>
+<style>
+#dock{position:sticky;bottom:8px;z-index:3;margin-top:auto;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;background:var(--card);border:2px solid var(--line);border-radius:22px;padding:10px 12px;box-shadow:0 8px 24px rgba(5,35,45,.18)}
+#dock .grp,#actsetup,#hostbar,#lobbyhost{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#dock #tools{margin-left:auto}
+#dock button,#dock select{font-size:15px;padding:6px 14px}
+#dock button.go{font-size:18px;padding:7px 22px}
+#dur,#dur2{font-family:"Baloo 2",system-ui,sans-serif;font-weight:700;background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:999px}
+@media (max-width:640px){
+  #dock{bottom:4px;padding:8px}
+  #dock #tools{flex-wrap:nowrap;overflow-x:auto;max-width:100%;margin-left:0}
+  #dock #tools button{white-space:nowrap}
+}
+</style>
+<nav id="dock" aria-label="Thao tác">
+  <div class="grp">
+    <div id="actsetup" hidden><button class="go" id="open">Sẵn sàng: cho mọi người xem tên</button></div>
+    <div id="hostbar" hidden>
+    <label>Thời gian đua
+      <select id="dur">
+        <option value="20">20 giây</option>
+        <option value="30" selected>30 giây</option>
+        <option value="45">45 giây</option>
+        <option value="60">1 phút</option>
+        <option value="90">1 phút rưỡi</option>
+        <option value="120">2 phút</option>
+      </select>
+    </label>
+      <button class="go" id="start">Xuất phát!</button>
+      <button id="edit">Sửa danh sách</button>
+    </div>
+    <div id="lobbyhost" hidden>
+      <label>Thời gian đua <select id="dur2"></select></label>
+      <button class="go" id="start2">Xuất phát!</button>
+    </div>
+    <button class="go" id="again" hidden>Đua ván mới</button>
+  </div>
+  <div class="grp" id="tools">
+    <button id="results" hidden>🏁 Bảng xếp hạng</button>
+    <button id="histbtn" hidden>📜 Lịch sử</button>
+    <button id="copy" hidden>🔗 Sao chép link mời</button>
+    <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
+    <button id="full">⛶ Toàn màn hình</button>
+    <button id="login" hidden>Đăng nhập chủ phòng</button>
+    <button id="leave" hidden>Rời phòng</button>
+  </div>
+</nav>
 </main>
 <script src="firebase-config.js"></script>
 <script>
@@ -304,13 +318,15 @@ function render(){
   $('histbtn').hidden = !owner;
   $('hist').hidden = true;
   $('ready').hidden = !waiting;
-  $('hostbar').hidden = !owner;
   $('start').disabled = $('edit').disabled = false;
   const open = inRoom && gameMode==='join' && !race;
   $('modepick').hidden = !(inRoom && owner && !race);
   for(const m of ['list','join']) $('mode-'+m).setAttribute('aria-pressed',gameMode===m);
   $('lobby').hidden = !open;
   $('setup').hidden = !(owner && !race && !open);
+  $('hostbar').hidden = !(owner && waiting);
+  $('actsetup').hidden = $('setup').hidden;
+  $('lobbyhost').hidden = !(owner && open);
   $('again').hidden = !(owner && running);
   $('pond').hidden = !running;
   $('win').hidden = true;
@@ -444,7 +460,7 @@ function podium(){
 
 function draw(s){
   const cv=$('c'), n=sim.ducks.length, W=cv.parentElement.clientWidth;
-  const H=Math.max(17,Math.min(52,(innerHeight-190)/n)), h=H*n+12, dpr=devicePixelRatio||1;
+  const H=Math.max(17,Math.min(52,(innerHeight-270)/n)), h=H*n+12, dpr=devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(h*dpr);cv.style.height=h+'px'}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
   g.fillStyle='#4bb8d4';g.fillRect(0,0,W,h);
@@ -568,7 +584,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       inRoom = false; players = {}; gameMode = 'list';
       $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
       cancelAnimationFrame(raf);
-      ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave'].forEach(id=>$(id).hidden=true);
+      ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
       $('board').textContent='';
       $('home').hidden=false;
       history.replaceState(null,'',location.pathname);
@@ -580,7 +596,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       if(!first.exists()){home('Không tìm thấy phòng '+code+'. Kiểm tra lại mã nhé.');return}
       room = code; hostId = first.val().host;
       history.replaceState(null,'','?room='+code);
-      $('home').hidden=true; $('room').hidden=false; $('leave').hidden=false;
+      $('home').hidden=true; $('room').hidden=false; $('leave').hidden=$('copy').hidden=false;
       $('roomcode').textContent=code;
       $('link').textContent=location.origin+location.pathname+'?room='+code;
       store = next => D.set(roomRef(code,'/race'),next);
@@ -648,7 +664,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
     };
     $('leave').onclick = () => home();
     $('copy').onclick = () => navigator.clipboard.writeText($('link').textContent)
-      .then(()=>{$('copy').textContent='Đã sao chép ✓';setTimeout(()=>{$('copy').textContent='Sao chép link mời'},1500)})
+      .then(()=>{$('copy').textContent='Đã sao chép ✓';setTimeout(()=>{$('copy').textContent='🔗 Sao chép link mời'},1500)})
       .catch(()=>say('Không sao chép được, bạn bôi đen link để copy nhé.'));
     $('login').onclick = () => (google() ? U.signOut(auth).then(signIn) : signIn())
       .catch(()=>say('Đăng nhập không thành công, bạn thử lại nhé.'));
