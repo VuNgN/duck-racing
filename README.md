@@ -38,6 +38,8 @@ Thử thách được chấm trên máy người chơi, nên chỉ phù hợp ch
 
 Người chơi bấm **Rời phòng** thì tên được xoá khỏi danh sách đua. Đang đua thì chưa rời được, có top 3 là rời được.
 
+Tạo phòng xong, màn hình chủ phòng hiện **mã QR**, mã phòng và link mời cho đến khi xuất phát.
+
 **🏁 Bảng xếp hạng** cho xem thứ tự về đích. **📜 Lịch sử** cho host xem lại và xoá các ván mình đã đua.
 
 ## Lưu ý

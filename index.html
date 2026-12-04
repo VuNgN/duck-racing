@@ -37,6 +37,14 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
     <span id="link"></span>
   </div>
 </header>
+<section id="invite" hidden>
+  <canvas id="qr" role="img" aria-label="Mã QR vào phòng"></canvas>
+  <div>
+    <p>📱 Quét mã QR, mở link, hoặc bấm <b>Join</b> rồi nhập mã</p>
+    <p id="invitecode"></p>
+    <p id="invitelink"></p>
+  </div>
+</section>
 <p id="status" role="status">Đang kết nối…</p>
 <style>
 #home{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
@@ -48,6 +56,12 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
 #room[hidden]{display:none}
 #roomcode{font-size:24px;font-weight:800;letter-spacing:3px}
 #link{overflow-wrap:anywhere;color:var(--mute)}
+#invite{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:center;background:var(--card);border:2px solid var(--accent);border-radius:18px;padding:14px;margin:10px 0;text-align:center}
+#invite[hidden]{display:none}
+#qr{width:min(240px,65vw);height:auto;border-radius:10px;image-rendering:pixelated}
+#invite p{margin:4px 0}
+#invitecode{font-size:40px;font-weight:800;letter-spacing:6px}
+#invitelink{overflow-wrap:anywhere;color:var(--mute);max-width:360px}
 </style>
 <section id="home" hidden>
   <div class="mode">
@@ -236,6 +250,7 @@ canvas{display:block;width:100%}
 </nav>
 </main>
 <script src="firebase-config.js"></script>
+<script src="qr.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const COLORS = ['#ffd23f','#ff9f43','#ff6b81','#a29bfe','#55efc4','#74b9ff','#fdfdfd','#b8e994'];
@@ -481,6 +496,8 @@ function render(){
   stopClip();
   const running = !!(race && race.startAt), waiting = !!race && !running;
   $('histbtn').hidden = !owner;
+  // Mã QR mời vào phòng: chủ phòng chiếu lên khi đang chờ người vào.
+  $('invite').hidden = !(inRoom && owner && !race);
   $('hist').hidden = true;
   $('ready').hidden = !waiting;
   $('start').disabled = $('edit').disabled = false;
@@ -845,7 +862,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       lockLeave();
       $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
       cancelAnimationFrame(raf); stopClip(); closeChallenge(); allBoosts = {};
-      ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
+      ['invite','setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
       $('board').textContent='';
       $('home').hidden=false;
       history.replaceState(null,'',location.pathname);
@@ -860,6 +877,8 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       $('home').hidden=true; $('room').hidden=false; $('leave').hidden=$('copy').hidden=false;
       $('roomcode').textContent=code;
       $('link').textContent=location.origin+location.pathname+'?room='+code;
+      $('invitecode').textContent=code; $('invitelink').textContent=$('link').textContent;
+      drawQR($('qr'),$('link').textContent);
       store = next => D.set(roomRef(code,'/race'),next);
       const update = data => {
         const mode = data.mode==='join' ? 'join' : 'list', changed = mode!==gameMode;
