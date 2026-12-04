@@ -4,6 +4,10 @@
       ".read": true,
       ".write": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
     },
+    "history": {
+      ".read": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true",
+      ".write": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
+    },
     "hostCheck": {
       ".read": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
     }

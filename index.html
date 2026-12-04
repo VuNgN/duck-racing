@@ -34,6 +34,7 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
     <button id="again" hidden>Đua ván mới</button>
     <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
     <button id="results" hidden>🏁 Bảng xếp hạng</button>
+    <button id="histbtn" hidden>📜 Lịch sử</button>
     <button id="login" hidden>Chủ trò đăng nhập</button>
     <button id="full">Toàn màn hình</button>
   </div>
@@ -124,12 +125,36 @@ canvas{display:block;width:100%}
     <div><button id="rankclose">Đóng</button></div>
   </div>
 </div>
+<style>
+#hist{position:fixed;inset:0;background:rgba(5,25,30,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:6}
+#hist .panel{width:min(560px,100%);max-height:100%;display:flex;flex-direction:column}
+#histlist{overflow-y:auto;min-height:0;text-align:left;margin-bottom:12px}
+#histlist article{border:2px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;overflow-wrap:anywhere}
+#histlist button{font-size:13px;padding:2px 12px}
+#histlist summary{cursor:pointer;color:var(--mute)}
+</style>
+<div id="hist" hidden role="dialog" aria-label="Lịch sử đua">
+  <div class="panel">
+    <h2>📜 Lịch sử đua</h2>
+    <p id="histinfo" role="status"></p>
+    <div id="histlist"></div>
+    <div><button id="histclose">Đóng</button></div>
+  </div>
+</div>
 </main>
 <script src="firebase-config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const COLORS = ['#ffd23f','#ff9f43','#ff6b81','#a29bfe','#55efc4','#74b9ff','#fdfdfd','#b8e994'];
 const COUNTDOWN = 10000; // đủ lâu để máy nhận tín hiệu chậm vẫn kịp xem từ đầu
+// Lịch sử: mặc định lưu trên trình duyệt này; khi có Firebase thì thay bằng bản lưu trên máy chủ.
+const localList = () => {try{return JSON.parse(localStorage.getItem('duck-history'))||{}}catch(e){return {}}};
+const localPut = all => localStorage.setItem('duck-history',JSON.stringify(all));
+let archive = {
+  save: async rec => localPut({...localList(),[rec.startAt]:rec}),
+  list: async () => localList(),
+  remove: async id => {const all=localList();delete all[id];localPut(all)}
+};
 let store = null, offset = 0, owner = true, race = null, sim = null, shown = false, dismissed = false, raf = 0;
 
 // Giờ theo máy chủ Firebase, để máy chỉnh sai giờ vẫn chạy cùng nhịp.
@@ -210,6 +235,8 @@ function quacks(ms, done){
 function render(){
   cancelAnimationFrame(raf);
   const running = !!(race && race.startAt), waiting = !!race && !running;
+  $('histbtn').hidden = !owner;
+  $('hist').hidden = true;
   $('ready').hidden = !waiting;
   $('hostbar').hidden = !owner;
   $('start').disabled = $('edit').disabled = false;
@@ -280,6 +307,33 @@ function ranking(){
   $('rankinfo').textContent = finished<sim.ducks.length ? 'Đã về đích '+finished+'/'+sim.ducks.length+', đang chờ các vịt còn lại…' : 'Đủ '+finished+' vịt đã về đích.';
 }
 
+async function showHistory(){
+  $('hist').hidden=false;
+  $('histlist').replaceChildren();
+  $('histinfo').textContent='Đang tải…';
+  let all;
+  try{all=await archive.list()}
+  catch(e){$('histinfo').textContent='Không đọc được lịch sử. Kiểm tra quy tắc Firebase đã có mục "history" chưa.';return}
+  // Ván đang đua chưa hiện, để không lộ kết quả sớm.
+  const done=Object.entries(all||{}).filter(([,r])=>r&&Array.isArray(r.ranking)&&now()>=r.startAt+COUNTDOWN+r.dur*1000)
+    .sort((a,b)=>b[1].startAt-a[1].startAt);
+  $('histinfo').textContent=done.length ? done.length+' ván đã đua' : 'Chưa có ván nào.';
+  const el=(tag,text)=>{const e=document.createElement(tag);if(text)e.textContent=text;return e};
+  $('histlist').replaceChildren(...done.map(([id,r])=>{
+    const card=el('article'), more=el('details'), ol=el('ol'), del=el('button','Xoá ván này');
+    card.append(el('b',new Date(r.startAt).toLocaleString('vi-VN')+' · '+r.ranking.length+' vịt'));
+    card.append(el('div',r.ranking.slice(0,3).map((n,k)=>['🥇','🥈','🥉'][k]+' '+n).join('   ')));
+    ol.append(...r.ranking.map(n=>el('li',String(n))));
+    more.append(el('summary','Xem đủ thứ tự'),ol);
+    del.onclick=async()=>{
+      if(!del.dataset.sure){del.dataset.sure='1';del.textContent='Bấm lần nữa để xoá';return}
+      try{await archive.remove(id);showHistory()}catch(e){$('histinfo').textContent='Không xoá được, bạn thử lại nhé.'}
+    };
+    card.append(more,del);
+    return card;
+  }));
+}
+
 function podium(){
   $('podium').replaceChildren(...[1,0,2].map(k=>{
     const step=document.createElement('div');step.className='step';
@@ -327,23 +381,35 @@ function duck(g,x,y,s,color){
 }
 
 async function send(next){
-  if(!store){race=next;render();return}
+  if(!store){race=next;render();return true}
+  let ok=true;
   const buttons=['open','start','edit','again'].map($);
   buttons.forEach(x=>x.disabled=true);
   try{await store(next)}
-  catch(e){$('status').textContent='Không gửi được lên máy chủ. Kiểm tra mạng và đăng nhập rồi bấm lại nhé.'}
+  catch(e){ok=false;$('status').textContent='Không gửi được lên máy chủ. Kiểm tra mạng và đăng nhập rồi bấm lại nhé.'}
   buttons.forEach(x=>x.disabled=false); updateCount();
+  return ok;
 }
 
 $('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
-$('start').onclick=()=>{if(!muted)setSound(true);send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:now(),dur:+$('dur').value})};
+$('start').onclick=async()=>{
+  if(!muted)setSound(true);
+  const next={names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Math.round(now()),dur:+$('dur').value};
+  if(!await send(next)) return;
+  // Lưu riêng, sau khi đã xuất phát: lỗi lưu lịch sử không làm hỏng ván đua.
+  const m=build(next.names,next.seed,next.dur);
+  try{await archive.save({startAt:next.startAt,dur:next.dur,ranking:m.order.map(i=>next.names[i])})}
+  catch(e){console.error(e);$('status').textContent='Ván đua vẫn chạy nhưng chưa lưu được lịch sử. Kiểm tra quy tắc Firebase.';alert($('status').textContent)}
+};
+$('histbtn').onclick=showHistory;
+$('histclose').onclick=()=>{$('hist').hidden=true};
 $('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
 $('edit').onclick=()=>send(null);
 $('find').oninput=find;
 $('again').onclick=()=>send(null);
 $('results').onclick=$('more').onclick=()=>{dismissed=true;$('win').hidden=true;ranking();$('rank').hidden=false};
 $('rankclose').onclick=()=>{$('rank').hidden=true};
-addEventListener('keydown',e=>{if(e.key==='Escape')$('rank').hidden=true});
+addEventListener('keydown',e=>{if(e.key==='Escape')$('rank').hidden=$('hist').hidden=true});
 $('close').onclick=()=>{dismissed=true;$('win').hidden=true};
 $('names').oninput=updateCount;
 $('sample').onclick=()=>{$('names').value=Array.from({length:30},(_,i)=>'Vịt số '+(i+1)).join('\n');updateCount()};
@@ -375,6 +441,11 @@ function apply(v){
     const app = A.initializeApp(config), auth = U.getAuth(app), db = D.getDatabase(app);
     const current = D.ref(db,'race/current');
     store = next => D.set(current,next);
+    archive = {
+      save: rec => D.set(D.ref(db,'history/'+rec.startAt),rec),
+      list: async () => (await D.get(D.ref(db,'history'))).val(),
+      remove: id => D.set(D.ref(db,'history/'+id),null)
+    };
     const lost = () => {$('status').textContent='Không đọc được cuộc đua. Chủ trò kiểm tra lại quy tắc Firebase nhé.'};
     D.onValue(D.ref(db,'.info/serverTimeOffset'),snap=>{offset=snap.val()||0});
     render();
