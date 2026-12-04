@@ -467,6 +467,14 @@ function quacks(ms, done){
   }
 }
 
+// Người đang có vịt trong đường đua không được rời phòng cho tới khi mọi con vịt về đích.
+function lockLeave(){
+  const locked = !!(inRoom && race?.startAt && sim && players[myId] && now() < race.startAt+COUNTDOWN+sim.end*1000);
+  $('leave').disabled = locked;
+  $('leave').textContent = locked ? 'Đang đua, chưa rời được' : 'Rời phòng';
+  return locked;
+}
+
 function render(){
   cancelAnimationFrame(raf);
   closeChallenge();
@@ -494,6 +502,7 @@ function render(){
   lastTick = '';
   finished = 0;
   $('rank').hidden = $('results').hidden = true;
+  if(!running) lockLeave();
   if(open){
     $('status').textContent = owner ? 'Gửi link mời, chờ mọi người điền tên rồi bấm Xuất phát.' : 'Điền tên để tham gia đua.';
     renderLobby();
@@ -609,6 +618,7 @@ function frame(){
   }
   $('status').textContent = ms<COUNTDOWN ? 'Chuẩn bị…' : done.length>=3 ? 'Đã có top 3!' : 'Đang đua: '+race.names.length+' con vịt';
   if(ms>=COUNTDOWN) challengeTick(s);
+  lockLeave();
   // Ván có thử thách: thứ hạng chỉ chốt sau đợt cuối, lúc đó chủ phòng mới lưu lịch sử.
   if(race.ch && owner && savedRace!==race.startAt && s>=SLOTS[2][1]*race.dur+APPLY+1){
     savedRace=race.startAt;
@@ -832,6 +842,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       if(stop) stop();
       room = hostId = stop = null; race = null; owner = false;
       inRoom = false; players = {}; gameMode = 'list';
+      lockLeave();
       $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
       cancelAnimationFrame(raf); stopClip(); closeChallenge(); allBoosts = {};
       ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
@@ -918,7 +929,19 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       if(!/^[A-Z0-9]{6}$/.test(code)){say('Mã phòng gồm 6 chữ hoặc số.');return}
       join(code);
     };
-    $('leave').onclick = () => home();
+    // Rời phòng thì rút luôn tên khỏi danh sách đua.
+    $('leave').onclick = async () => {
+      if(lockLeave()) return;
+      if(players[myId]){
+        $('leave').disabled = true;
+        try{
+          // Mất mạng thì lệnh xoá vẫn nằm chờ gửi, nên không bắt người chơi đợi mãi.
+          await Promise.race([D.set(roomRef(room,'/players/'+myId),null), new Promise(done=>setTimeout(done,4000))]);
+        }catch(e){console.error(e);$('leave').disabled=false;$('status').textContent='Chưa rời được phòng, bạn thử lại nhé.';return}
+        $('leave').disabled = false;
+      }
+      home();
+    };
     $('copy').onclick = () => navigator.clipboard.writeText($('link').textContent)
       .then(()=>{$('copy').textContent='Đã sao chép ✓';setTimeout(()=>{$('copy').textContent='🔗 Sao chép link mời'},1500)})
       .catch(()=>say('Không sao chép được, bạn bôi đen link để copy nhé.'));
