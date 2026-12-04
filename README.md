@@ -1,4 +1,4 @@
-# 🦆 Đua Vịt Happy Hour
+# 🦆 Đua Vịt
 
 Minigame đua vịt: nhập danh sách tên, mỗi người một con vịt, 3 con về đích đầu tiên là top 3.
 Hai chế độ: **Host** mở phòng và điều khiển, **Join** vào xem trên máy của mình. Không cần build.
