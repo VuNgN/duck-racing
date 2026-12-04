@@ -60,9 +60,9 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   </div>
   <form class="mode" id="joinform">
     <h2>👀 Join</h2>
-    <p>Nhập mã phòng để vào xem. Không cần đăng nhập.</p>
+    <p>Nhập mã phòng để vào xem hoặc tham gia đua. Không cần đăng nhập.</p>
     <input id="code" maxlength="6" autocomplete="off" aria-label="Mã phòng" placeholder="MÃ PHÒNG">
-    <button class="go">Join: vào xem</button>
+    <button class="go">Join: vào phòng</button>
   </form>
 </section>
 <div id="room" hidden>
@@ -70,6 +70,39 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   <button id="copy">Sao chép link mời</button>
   <span id="link"></span>
 </div>
+<style>
+#modepick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+#modepick[hidden],#lobby[hidden],#nameform[hidden],#lobbyhost[hidden]{display:none}
+#modepick button[aria-pressed="true"]{background:var(--sun);color:#231000;border-color:#231000}
+#lobby{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px}
+#lobby h2{margin:0 0 8px}
+#myname{font:500 18px "Baloo 2",system-ui,sans-serif;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:999px;padding:8px 14px;width:min(320px,100%)}
+#players{list-style:none;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+#players li{border:2px solid var(--line);border-radius:12px;padding:6px 10px;display:flex;gap:6px;justify-content:space-between;align-items:center;overflow-wrap:anywhere}
+#players li.me{background:var(--sun);color:#231000;border-color:#231000;font-weight:800}
+#players button{padding:0 9px;font-size:14px}
+#lobbyhost{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#dur2{font:700 16px "Baloo 2",system-ui,sans-serif;background:var(--card);color:var(--ink);border:2px solid var(--ink);border-radius:999px;padding:7px 12px}
+</style>
+<div id="modepick" role="group" aria-label="Kiểu chơi" hidden>
+  <b>Kiểu chơi:</b>
+  <button id="mode-list">📋 Host nhập danh sách</button>
+  <button id="mode-join">🙋 Người chơi tự điền tên</button>
+</div>
+<section id="lobby" hidden>
+  <h2 id="lobbytotal"></h2>
+  <form id="nameform">
+    <input id="myname" maxlength="24" autocomplete="nickname" aria-label="Tên của bạn" placeholder="Tên của bạn">
+    <button class="go" id="joinrace">Tham gia đua</button>
+    <button type="button" id="quit" hidden>Rút khỏi cuộc đua</button>
+  </form>
+  <p id="lobbyinfo" role="status"></p>
+  <ul id="players"></ul>
+  <div id="lobbyhost">
+    <label>Thời gian đua <select id="dur2"></select></label>
+    <button class="go" id="start2">Xuất phát!</button>
+  </div>
+</section>
 <section id="setup" hidden>
   <label for="names"><b>Danh sách người chơi</b> (mỗi dòng một tên, mỗi người một con vịt)</label>
   <textarea id="names" placeholder="An&#10;Bình&#10;Chi"></textarea>
@@ -185,6 +218,8 @@ let archive = {
   list: async () => localList(),
   remove: async id => {const all=localList();delete all[id];localPut(all)}
 };
+// Trạng thái phòng: kiểu chơi, người đã đăng ký, và tài khoản của máy này.
+let gameMode = 'list', players = {}, myId = null, inRoom = false;
 let store = null, offset = 0, owner = true, race = null, sim = null, shown = false, dismissed = false, raf = 0;
 
 // Giờ theo máy chủ Firebase, để máy chỉnh sai giờ vẫn chạy cùng nhịp.
@@ -270,7 +305,11 @@ function render(){
   $('ready').hidden = !waiting;
   $('hostbar').hidden = !owner;
   $('start').disabled = $('edit').disabled = false;
-  $('setup').hidden = !(owner && !race);
+  const open = inRoom && gameMode==='join' && !race;
+  $('modepick').hidden = !(inRoom && owner && !race);
+  for(const m of ['list','join']) $('mode-'+m).setAttribute('aria-pressed',gameMode===m);
+  $('lobby').hidden = !open;
+  $('setup').hidden = !(owner && !race && !open);
   $('again').hidden = !(owner && running);
   $('pond').hidden = !running;
   $('win').hidden = true;
@@ -280,6 +319,11 @@ function render(){
   cheered = -1;
   finished = 0;
   $('rank').hidden = $('results').hidden = true;
+  if(open){
+    $('status').textContent = owner ? 'Gửi link mời, chờ mọi người điền tên rồi bấm Xuất phát.' : 'Điền tên để tham gia đua.';
+    renderLobby();
+    return;
+  }
   if(waiting){
     $('status').textContent = owner ? 'Chờ mọi người kiểm tra tên, đủ rồi thì bấm Xuất phát.' : 'Kiểm tra xem đã có tên bạn chưa. Thiếu thì báo chủ trò nhé.';
     $('total').textContent = '✅ Sẵn sàng: '+race.names.length+' con vịt';
@@ -364,6 +408,27 @@ async function showHistory(){
   }));
 }
 
+const entrants = () => Object.keys(players).sort().slice(0,60);
+function renderLobby(){
+  const ids = entrants(), mine = myId && players[myId];
+  $('lobbytotal').textContent = '🙋 '+ids.length+' người đã tham gia';
+  $('joinrace').textContent = mine ? 'Đổi tên' : 'Tham gia đua';
+  $('quit').hidden = !mine;
+  $('lobbyinfo').textContent = mine ? 'Bạn đã vào với tên "'+mine+'". Chờ chủ phòng cho xuất phát nhé.' : '';
+  $('players').replaceChildren(...ids.map(id=>{
+    const li=document.createElement('li'), name=document.createElement('span');
+    name.textContent=players[id]; li.append(name); if(id===myId) li.className='me';
+    if(owner){
+      const x=document.createElement('button');x.textContent='✕';x.setAttribute('aria-label','Xoá '+players[id]);
+      x.onclick=()=>kick(id); li.append(x);
+    }
+    return li}));
+  $('lobbyhost').hidden = !owner;
+  $('start2').disabled = ids.length<3;
+  $('start2').textContent = ids.length<3 ? 'Cần ít nhất 3 người' : 'Xuất phát!';
+}
+let kick = () => {};
+
 function podium(){
   $('podium').replaceChildren(...[1,0,2].map(k=>{
     const step=document.createElement('div');step.className='step';
@@ -422,15 +487,18 @@ async function send(next){
 }
 
 $('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
-$('start').onclick=async()=>{
+async function startRace(names,dur){
   if(!muted)setSound(true);
-  const next={names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Math.round(now()),dur:+$('dur').value};
+  const next={names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Math.round(now()),dur};
   if(!await send(next)) return;
   // Lưu riêng, sau khi đã xuất phát: lỗi lưu lịch sử không làm hỏng ván đua.
   const m=build(next.names,next.seed,next.dur);
   try{await archive.save({startAt:next.startAt,dur:next.dur,ranking:m.order.map(i=>next.names[i])})}
   catch(e){console.error(e);$('status').textContent='Ván đua vẫn chạy nhưng chưa lưu được lịch sử. Kiểm tra quy tắc Firebase.';alert($('status').textContent)}
-};
+}
+$('start').onclick=()=>startRace(race.names,+$('dur').value);
+$('start2').onclick=()=>{const names=entrants().map(id=>players[id]);if(names.length>=3) startRace(names,+$('dur2').value)};
+$('dur2').innerHTML=$('dur').innerHTML;
 $('histbtn').onclick=showHistory;
 $('histclose').onclick=()=>{$('hist').hidden=true};
 $('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
@@ -481,17 +549,23 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
     D.onValue(D.ref(db,'.info/serverTimeOffset'),snap=>{offset=snap.val()||0});
     await auth.authStateReady();
 
-    const signIn = async () => auth.currentUser || (await U.signInWithPopup(auth,new U.GoogleAuthProvider())).user;
+    // Người chơi dùng tài khoản ẩn danh; chỉ tài khoản Google mới được làm chủ phòng.
+    const google = () => auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null;
+    const signIn = async () => google() || (await U.signInWithPopup(auth,new U.GoogleAuthProvider())).user;
     // Chỉ người tạo phòng mới có quyền điều khiển phòng đó.
     function refresh(){
-      const user = auth.currentUser, mine = !!user && user.uid===hostId;
-      $('login').hidden = !room || (!!user && mine);
+      const user = google(), mine = !!user && user.uid===hostId;
+      myId = auth.currentUser ? auth.currentUser.uid : null;
+      $('login').hidden = !room || mine;
       $('login').textContent = user ? 'Đổi tài khoản' : 'Đăng nhập chủ phòng';
       if(mine!==owner){owner=mine;render()}
+      else if(!$('lobby').hidden) renderLobby();
     }
     function home(message){
       if(stop) stop();
       room = hostId = stop = null; race = null; owner = false;
+      inRoom = false; players = {}; gameMode = 'list';
+      $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
       cancelAnimationFrame(raf);
       ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave'].forEach(id=>$(id).hidden=true);
       $('board').textContent='';
@@ -509,9 +583,38 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       $('roomcode').textContent=code;
       $('link').textContent=location.origin+location.pathname+'?room='+code;
       store = next => D.set(roomRef(code,'/race'),next);
-      race = null; apply(first.val().race); render(); refresh();
-      stop = D.onValue(roomRef(code,'/race'),snap=>apply(snap.val()),()=>say('Không đọc được phòng này. Kiểm tra lại quy tắc Firebase nhé.'));
+      const update = data => {
+        const mode = data.mode==='join' ? 'join' : 'list', changed = mode!==gameMode;
+        gameMode = mode; players = data.players || {};
+        const before = race; apply(data.race);
+        if(race===before){ if(changed) render(); else if(!$('lobby').hidden) renderLobby() }
+      };
+      inRoom = true; race = null; gameMode = first.val().mode==='join' ? 'join' : 'list'; players = first.val().players || {};
+      refresh(); render(); apply(first.val().race);
+      if(players[myId]) $('myname').value = players[myId];
+      stop = D.onValue(roomRef(code),snap=>{if(snap.val()) update(snap.val())},()=>say('Không đọc được phòng này. Kiểm tra lại quy tắc Firebase nhé.'));
     }
+
+    const lobbySay = text => {$('lobbyinfo').textContent=text};
+    for(const m of ['list','join']) $('mode-'+m).onclick = () => D.set(roomRef(room,'/mode'),m)
+      .catch(()=>say('Không đổi được kiểu chơi. Kiểm tra quy tắc Firebase nhé.'));
+    kick = id => D.set(roomRef(room,'/players/'+id),null).catch(()=>lobbySay('Không xoá được, bạn thử lại nhé.'));
+    $('nameform').onsubmit = async e => {
+      e.preventDefault();
+      const name = $('myname').value.trim().slice(0,24);
+      if(!name){lobbySay('Bạn điền tên trước đã.');return}
+      $('joinrace').disabled = true;
+      try{
+        const user = auth.currentUser || (await U.signInAnonymously(auth)).user;
+        myId = user.uid;
+        const taken = Object.entries(players).some(([id,n])=>id!==myId && n.toLowerCase()===name.toLowerCase());
+        if(taken) lobbySay('Tên này có người dùng rồi, bạn chọn tên khác nhé.');
+        else if(!players[myId] && Object.keys(players).length>=60) lobbySay('Phòng đã đủ 60 người.');
+        else await D.set(roomRef(room,'/players/'+myId),name);
+      }catch(err){console.error(err);lobbySay('Chưa tham gia được. Có thể cuộc đua đã bắt đầu, hoặc Firebase chưa bật đăng nhập ẩn danh.')}
+      $('joinrace').disabled = false;
+    };
+    $('quit').onclick = () => D.set(roomRef(room,'/players/'+myId),null).catch(()=>lobbySay('Chưa rút được, bạn thử lại nhé.'));
 
     archive = {
       save: rec => D.set(D.ref(db,'history/'+auth.currentUser.uid+'/'+rec.startAt),rec),
@@ -546,7 +649,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
     $('copy').onclick = () => navigator.clipboard.writeText($('link').textContent)
       .then(()=>{$('copy').textContent='Đã sao chép ✓';setTimeout(()=>{$('copy').textContent='Sao chép link mời'},1500)})
       .catch(()=>say('Không sao chép được, bạn bôi đen link để copy nhé.'));
-    $('login').onclick = () => (auth.currentUser ? U.signOut(auth).then(signIn) : signIn())
+    $('login').onclick = () => (google() ? U.signOut(auth).then(signIn) : signIn())
       .catch(()=>say('Đăng nhập không thành công, bạn thử lại nhé.'));
     U.onAuthStateChanged(auth,()=>{if(room) refresh()});
 

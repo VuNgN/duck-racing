@@ -8,7 +8,7 @@ Hai chế độ: **Host** mở phòng và điều khiển, **Join** vào xem tr�
 1. Vào https://console.firebase.google.com, tạo project mới (gói Spark miễn phí, không cần Google Analytics).
 2. **Realtime Database**: tạo database, chọn khu vực Singapore, chế độ **locked**.
 3. Tab **Rules** của database: dán nội dung `database.rules.json` rồi bấm **Publish** (không cần sửa gì).
-4. **Authentication**: bật phương thức đăng nhập **Google**.
+4. **Authentication**: bật phương thức đăng nhập **Google** (cho host) và **Anonymous** (cho người chơi tự điền tên).
 5. **Authentication → Settings → Authorized domains**: thêm `vungn.github.io`.
 6. **Project settings → Your apps**: thêm một **Web app**, sao chép `firebaseConfig`.
 7. Dán vào `firebase-config.js`, kiểm tra có dòng `databaseURL`, rồi commit và push.
@@ -20,12 +20,14 @@ Khi `firebase-config.js` là `null`, game chạy ở chế độ một máy.
 **Host**
 
 1. Bấm **Host: mở phòng** và đăng nhập Google.
-2. Dán danh sách tên (mỗi dòng một người, 3–60 người), bấm **Sẵn sàng**.
-3. Gửi link mời hoặc mã phòng cho mọi người kiểm tra tên.
+2. Chọn kiểu chơi:
+   - **📋 Host nhập danh sách:** dán danh sách tên (3–60 người), bấm **Sẵn sàng**. Người vào chỉ xem.
+   - **🙋 Người chơi tự điền tên:** người vào điền tên để đua. Host xoá được tên bằng nút ✕.
+3. Gửi link mời hoặc mã phòng cho mọi người.
 4. Chọn thời gian đua rồi bấm **Xuất phát!**
 5. Chơi xong bấm **Đua ván mới**.
 
-**Join:** mở link mời, hoặc nhập mã phòng rồi bấm **Join: vào xem**. Không cần đăng nhập.
+**Join:** mở link mời, hoặc nhập mã phòng rồi bấm **Join: vào phòng**. Không cần đăng nhập Google.
 
 **🏁 Bảng xếp hạng** cho xem thứ tự về đích. **📜 Lịch sử** cho host xem lại và xoá các ván mình đã đua.
 
