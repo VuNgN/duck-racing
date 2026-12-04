@@ -286,29 +286,68 @@ function setSound(on){
   $('sound').textContent = on ? '🔊 Tắt tiếng vịt' : '🔇 Bật tiếng vịt';
   $('sound').setAttribute('aria-pressed', on);
 }
+// Một tiếng "quạc": giọng mũi khàn (sóng răng cưa rung nhanh) đi qua hai cộng hưởng
+// giống miệng vịt mở ra rồi khép lại, thêm chút hơi gió ở đầu tiếng.
+function duckVoice(ctx, t, base, len, vol){
+  const end=t+len, node=(n,props={})=>Object.assign(n,props);
+  const out=ctx.createGain();
+  out.gain.setValueAtTime(.0001,t);
+  out.gain.exponentialRampToValueAtTime(vol,t+.018);
+  out.gain.setValueAtTime(vol,t+len*.45);
+  out.gain.exponentialRampToValueAtTime(vol*.45,t+len*.75);
+  out.gain.exponentialRampToValueAtTime(.0001,end);
+  out.connect(ctx.destination);
+
+  const rough=ctx.createGain(); rough.gain.value=.65;
+  const lfo=node(ctx.createOscillator(),{type:'sine'}), depth=ctx.createGain();
+  lfo.frequency.value=65+Math.random()*25; depth.gain.value=.35;
+  lfo.connect(depth).connect(rough.gain);
+
+  const voice=node(ctx.createOscillator(),{type:'sawtooth'});
+  voice.frequency.setValueAtTime(base*.9,t);
+  voice.frequency.linearRampToValueAtTime(base*1.12,t+len*.25);
+  voice.frequency.exponentialRampToValueAtTime(base*.72,end);
+  voice.connect(rough);
+
+  // [tần số đầu, đỉnh, cuối, độ nhọn, độ lớn]
+  for(const [f0,f1,f2,q,level] of [[650,1350,850,5,2.2],[1900,2700,2100,8,1.5],[3600,4000,3300,9,.5]]){
+    const f=node(ctx.createBiquadFilter(),{type:'bandpass'}), g=ctx.createGain();
+    f.Q.value=q; g.gain.value=level;
+    f.frequency.setValueAtTime(f0,t);
+    f.frequency.exponentialRampToValueAtTime(f1,t+len*.3);
+    f.frequency.exponentialRampToValueAtTime(f2,end);
+    rough.connect(f).connect(g).connect(out);
+  }
+
+  const noise=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*.05),ctx.sampleRate), data=noise.getChannelData(0);
+  for(let i=0;i<data.length;i++) data[i]=(Math.random()*2-1)*(1-i/data.length);
+  const breath=node(ctx.createBufferSource(),{buffer:noise}), nf=node(ctx.createBiquadFilter(),{type:'bandpass'}), ng=ctx.createGain();
+  nf.frequency.value=1800; nf.Q.value=1.2; ng.gain.value=.5;
+  breath.connect(nf).connect(ng).connect(out);
+
+  breath.start(t);
+  for(const o of [voice,lfo]){o.start(t);o.stop(end+.02)}
+}
 function quack(delay=0, vol=.25){
   if(!soundOn || !audio || audio.state!=='running') return;
-  const t=audio.currentTime+delay, len=.13+Math.random()*.08, base=260+Math.random()*180;
-  const o=audio.createOscillator(), f=audio.createBiquadFilter(), g=audio.createGain();
-  o.type='sawtooth';
-  o.frequency.setValueAtTime(base*1.25,t);
-  o.frequency.exponentialRampToValueAtTime(base*.7,t+len);
-  f.type='bandpass';f.Q.value=3;
-  f.frequency.setValueAtTime(1500,t);
-  f.frequency.exponentialRampToValueAtTime(900,t+len);
-  g.gain.setValueAtTime(.001,t);
-  g.gain.exponentialRampToValueAtTime(vol,t+.02);
-  g.gain.exponentialRampToValueAtTime(.001,t+len);
-  o.connect(f).connect(g).connect(audio.destination);
-  o.start(t);o.stop(t+len+.02);
+  duckVoice(audio, audio.currentTime+delay, 230+Math.random()*110, .17+Math.random()*.08, vol);
+}
+// Một tràng "QUẠC quạc quạc": các tiếng sau nhỏ và ngắn dần, cùng một giọng.
+function chatter(ctx, t, count, vol){
+  const base=220+Math.random()*130;
+  for(let i=0;i<count;i++){
+    duckVoice(ctx, t, base*(1-i*.025), Math.max(.12,.25-i*.03), vol*Math.pow(.78,i));
+    t += .24-i*.012+Math.random()*.03;
+  }
 }
 function quacks(ms, done){
   // Mỗi con trong top 3 về đích thì kêu hai tiếng to.
   const top=Math.min(3,done);
-  if(top>cheered){ if(cheered>=0){quack(0,.6);quack(.22,.6)} cheered=top }
+  if(top>cheered){ if(cheered>=0){quack(0,.55);quack(.27,.55)} cheered=top }
   if(ms>=COUNTDOWN-1000 && done<3 && performance.now()>=nextQuack){
-    quack(); if(Math.random()<.35) quack(.18,.15);
-    nextQuack = performance.now()+180+Math.random()*520;
+    if(soundOn && audio && audio.state==='running')
+      chatter(audio, audio.currentTime, Math.random()<.45 ? 1 : 2+Math.floor(Math.random()*3), .22);
+    nextQuack = performance.now()+350+Math.random()*750;
   }
 }
 
