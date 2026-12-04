@@ -467,9 +467,9 @@ function quacks(ms, done){
   }
 }
 
-// Người đang có vịt trong đường đua không được rời phòng cho tới khi mọi con vịt về đích.
+// Người đang có vịt trong đường đua không được rời phòng cho tới khi có top 3 (lúc hiện bục trao giải).
 function lockLeave(){
-  const locked = !!(inRoom && race?.startAt && sim && players[myId] && now() < race.startAt+COUNTDOWN+sim.end*1000);
+  const locked = !!(inRoom && race?.startAt && sim && players[myId] && now() < race.startAt+COUNTDOWN+(sim.ducks[sim.order[2]].T+1.2)*1000);
   $('leave').disabled = locked;
   $('leave').textContent = locked ? 'Đang đua, chưa rời được' : 'Rời phòng';
   return locked;
@@ -937,7 +937,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
         try{
           // Mất mạng thì lệnh xoá vẫn nằm chờ gửi, nên không bắt người chơi đợi mãi.
           await Promise.race([D.set(roomRef(room,'/players/'+myId),null), new Promise(done=>setTimeout(done,4000))]);
-        }catch(e){console.error(e);$('leave').disabled=false;$('status').textContent='Chưa rời được phòng, bạn thử lại nhé.';return}
+        }catch(e){console.error(e)} // Không xoá được tên thì vẫn cho rời, không giữ người chơi lại.
         $('leave').disabled = false;
       }
       home();

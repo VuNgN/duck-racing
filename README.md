@@ -36,7 +36,7 @@ Trong khi đua có 3 đợt, mỗi đợt 6 giây: bấm nhanh, bắt vịt, tí
 Vượt qua thì vịt được 🚀 tăng tốc hoặc 🌊 cưỡi sóng. Trượt không bị phạt.
 Thử thách được chấm trên máy người chơi, nên chỉ phù hợp cho trò chơi vui.
 
-Người chơi bấm **Rời phòng** thì tên được xoá khỏi danh sách đua. Đang đua thì chưa rời được.
+Người chơi bấm **Rời phòng** thì tên được xoá khỏi danh sách đua. Đang đua thì chưa rời được, có top 3 là rời được.
 
 **🏁 Bảng xếp hạng** cho xem thứ tự về đích. **📜 Lịch sử** cho host xem lại và xoá các ván mình đã đua.
 
