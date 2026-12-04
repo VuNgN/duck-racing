@@ -1,15 +1,17 @@
 {
   "rules": {
-    "race": {
-      ".read": true,
-      ".write": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
+    "rooms": {
+      "$room": {
+        ".read": true,
+        ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)",
+        ".validate": "$room.matches(/^[A-Z0-9]{6}$/) && newData.child('host').val() === auth.uid"
+      }
     },
     "history": {
-      ".read": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true",
-      ".write": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
-    },
-    "hostCheck": {
-      ".read": "auth != null && auth.token.email === 'EMAIL_CHU_TRO@gmail.com' && auth.token.email_verified === true"
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
     }
   }
 }

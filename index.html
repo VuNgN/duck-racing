@@ -35,11 +35,41 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
     <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
     <button id="results" hidden>🏁 Bảng xếp hạng</button>
     <button id="histbtn" hidden>📜 Lịch sử</button>
-    <button id="login" hidden>Chủ trò đăng nhập</button>
+    <button id="login" hidden>Đăng nhập chủ phòng</button>
+    <button id="leave" hidden>Rời phòng</button>
     <button id="full">Toàn màn hình</button>
   </div>
 </header>
 <p id="status" role="status">Đang kết nối…</p>
+<style>
+#home{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+#home[hidden]{display:none}
+.mode{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:20px}
+.mode h2{margin:0 0 6px}
+#code{width:100%;font:800 24px "Baloo 2",system-ui,sans-serif;letter-spacing:4px;text-transform:uppercase;text-align:center;background:var(--bg);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:6px;margin-bottom:10px}
+#room{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+#room[hidden]{display:none}
+#roomcode{font-size:24px;font-weight:800;letter-spacing:3px}
+#link{overflow-wrap:anywhere;color:var(--mute)}
+</style>
+<section id="home" hidden>
+  <div class="mode">
+    <h2>🎤 Host</h2>
+    <p>Tạo phòng đua của bạn và điều khiển cuộc đua. Cần đăng nhập Google.</p>
+    <button class="go" id="hostmode">Host: mở phòng</button>
+  </div>
+  <form class="mode" id="joinform">
+    <h2>👀 Join</h2>
+    <p>Nhập mã phòng để vào xem. Không cần đăng nhập.</p>
+    <input id="code" maxlength="6" autocomplete="off" aria-label="Mã phòng" placeholder="MÃ PHÒNG">
+    <button class="go">Join: vào xem</button>
+  </form>
+</section>
+<div id="room" hidden>
+  <span>Mã phòng <span id="roomcode"></span></span>
+  <button id="copy">Sao chép link mời</button>
+  <span id="link"></span>
+</div>
 <section id="setup" hidden>
   <label for="names"><b>Danh sách người chơi</b> (mỗi dòng một tên, mỗi người một con vịt)</label>
   <textarea id="names" placeholder="An&#10;Bình&#10;Chi"></textarea>
@@ -426,6 +456,13 @@ function apply(v){
   race=next; render();
 }
 
+// Mã phòng 6 ký tự, bỏ các ký tự dễ nhầm (0/O, 1/I/L).
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(6)),x=>ALPHABET[x%ALPHABET.length]).join('');
+const say = text => {$('status').textContent=text};
+// Nhớ phòng theo từng tài khoản, để một trình duyệt dùng nhiều tài khoản không lẫn phòng.
+const remember = (uid,code) => {try{if(code===undefined)return localStorage.getItem('duck-room-'+uid);localStorage.setItem('duck-room-'+uid,code)}catch(e){return null}};
+
 (async()=>{
   const config = window.FIREBASE_CONFIG;
   if(!config){
@@ -433,37 +470,91 @@ function apply(v){
     $('status').textContent+=' (Chưa cấu hình Firebase: chế độ một máy.)';
     return;
   }
-  // Đã cấu hình thì mặc định là người xem, đăng nhập đúng tài khoản mới được điều khiển.
   owner = false;
   try{
     const sdk = n => import('https://www.gstatic.com/firebasejs/13.4.0/firebase-'+n+'.js');
     const [A,U,D] = await Promise.all(['app','auth','database'].map(sdk));
     const app = A.initializeApp(config), auth = U.getAuth(app), db = D.getDatabase(app);
-    const current = D.ref(db,'race/current');
-    store = next => D.set(current,next);
-    archive = {
-      save: rec => D.set(D.ref(db,'history/'+rec.startAt),rec),
-      list: async () => (await D.get(D.ref(db,'history'))).val(),
-      remove: id => D.set(D.ref(db,'history/'+id),null)
-    };
-    const lost = () => {$('status').textContent='Không đọc được cuộc đua. Chủ trò kiểm tra lại quy tắc Firebase nhé.'};
+    const roomRef = (code,path='') => D.ref(db,'rooms/'+code+path);
+    let room = null, hostId = null, stop = null;
+
     D.onValue(D.ref(db,'.info/serverTimeOffset'),snap=>{offset=snap.val()||0});
-    render();
-    D.onValue(current,snap=>apply(snap.val()),lost);
-    $('login').hidden = false;
-    $('login').onclick = () => (auth.currentUser ? U.signOut(auth) : U.signInWithPopup(auth,new U.GoogleAuthProvider()))
-      .catch(()=>{$('status').textContent='Đăng nhập không thành công, bạn thử lại nhé.'});
-    U.onAuthStateChanged(auth, async user=>{
-      let host = false;
-      // Chỉ tài khoản chủ trò đọc được "hostCheck" (xem database.rules.json).
-      if(user){try{await D.get(D.ref(db,'hostCheck'));host=true}catch(e){}}
-      $('login').textContent = user ? 'Đăng xuất' : 'Chủ trò đăng nhập';
-      if(host!==owner){owner=host;render()}
-      if(user && !host) $('status').textContent='Tài khoản này không phải chủ trò, bạn chỉ xem được thôi.';
-    });
+    await auth.authStateReady();
+
+    const signIn = async () => auth.currentUser || (await U.signInWithPopup(auth,new U.GoogleAuthProvider())).user;
+    // Chỉ người tạo phòng mới có quyền điều khiển phòng đó.
+    function refresh(){
+      const user = auth.currentUser, mine = !!user && user.uid===hostId;
+      $('login').hidden = !room || (!!user && mine);
+      $('login').textContent = user ? 'Đổi tài khoản' : 'Đăng nhập chủ phòng';
+      if(mine!==owner){owner=mine;render()}
+    }
+    function home(message){
+      if(stop) stop();
+      room = hostId = stop = null; race = null; owner = false;
+      cancelAnimationFrame(raf);
+      ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave'].forEach(id=>$(id).hidden=true);
+      $('board').textContent='';
+      $('home').hidden=false;
+      history.replaceState(null,'',location.pathname);
+      say(message||'Chọn Host để mở phòng, hoặc Join để vào xem.');
+    }
+    async function enter(code){
+      say('Đang vào phòng…');
+      const first = await D.get(roomRef(code));
+      if(!first.exists()){home('Không tìm thấy phòng '+code+'. Kiểm tra lại mã nhé.');return}
+      room = code; hostId = first.val().host;
+      history.replaceState(null,'','?room='+code);
+      $('home').hidden=true; $('room').hidden=false; $('leave').hidden=false;
+      $('roomcode').textContent=code;
+      $('link').textContent=location.origin+location.pathname+'?room='+code;
+      store = next => D.set(roomRef(code,'/race'),next);
+      race = null; apply(first.val().race); render(); refresh();
+      stop = D.onValue(roomRef(code,'/race'),snap=>apply(snap.val()),()=>say('Không đọc được phòng này. Kiểm tra lại quy tắc Firebase nhé.'));
+    }
+
+    archive = {
+      save: rec => D.set(D.ref(db,'history/'+auth.currentUser.uid+'/'+rec.startAt),rec),
+      list: async () => (await D.get(D.ref(db,'history/'+auth.currentUser.uid))).val(),
+      remove: id => D.set(D.ref(db,'history/'+auth.currentUser.uid+'/'+id),null)
+    };
+
+    $('hostmode').onclick = async () => {
+      $('hostmode').disabled = true;
+      try{
+        const user = await signIn();
+        // Mở lại phòng cũ nếu vẫn là của mình, để link mời không đổi.
+        let code = remember(user.uid);
+        const old = code ? (await D.get(roomRef(code))).val() : null;
+        if(!old || old.host!==user.uid){
+          code = newCode();
+          await D.set(roomRef(code),{host:user.uid});
+          remember(user.uid,code);
+        }
+        await enter(code);
+      }catch(e){console.error(e);say('Không mở được phòng. Kiểm tra đăng nhập Google và quy tắc Firebase nhé.')}
+      $('hostmode').disabled = false;
+    };
+    const join = code => enter(code).catch(e=>{console.error(e);home('Không vào được phòng. Kiểm tra mạng và quy tắc Firebase nhé.')});
+    $('joinform').onsubmit = e => {
+      e.preventDefault();
+      const code = $('code').value.trim().toUpperCase();
+      if(!/^[A-Z0-9]{6}$/.test(code)){say('Mã phòng gồm 6 chữ hoặc số.');return}
+      join(code);
+    };
+    $('leave').onclick = () => home();
+    $('copy').onclick = () => navigator.clipboard.writeText($('link').textContent)
+      .then(()=>{$('copy').textContent='Đã sao chép ✓';setTimeout(()=>{$('copy').textContent='Sao chép link mời'},1500)})
+      .catch(()=>say('Không sao chép được, bạn bôi đen link để copy nhé.'));
+    $('login').onclick = () => (auth.currentUser ? U.signOut(auth).then(signIn) : signIn())
+      .catch(()=>say('Đăng nhập không thành công, bạn thử lại nhé.'));
+    U.onAuthStateChanged(auth,()=>{if(room) refresh()});
+
+    const invited = (new URLSearchParams(location.search).get('room')||'').toUpperCase();
+    if(/^[A-Z0-9]{6}$/.test(invited)) await join(invited); else home();
   }catch(e){
     console.error(e);
-    $('status').textContent='Không kết nối được Firebase. Bạn tải lại trang nhé.';
+    say('Không kết nối được Firebase. Bạn tải lại trang nhé.');
   }
 })();
 </script>
