@@ -33,6 +33,7 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   <div class="bar">
     <button id="again" hidden>Đua ván mới</button>
     <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
+    <button id="login" hidden>Chủ trò đăng nhập</button>
     <button id="full">Toàn màn hình</button>
   </div>
 </header>
@@ -101,11 +102,15 @@ canvas{display:block;width:100%}
   </div>
 </div>
 </main>
+<script src="firebase-config.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const COLORS = ['#ffd23f','#ff9f43','#ff6b81','#a29bfe','#55efc4','#74b9ff','#fdfdfd','#b8e994'];
 const COUNTDOWN = 10000; // đủ lâu để máy nhận tín hiệu chậm vẫn kịp xem từ đầu
-let db = null, owner = true, race = null, sim = null, shown = false, dismissed = false, raf = 0, writes = 0;
+let store = null, offset = 0, owner = true, race = null, sim = null, shown = false, dismissed = false, raf = 0;
+
+// Giờ theo máy chủ Firebase, để máy chỉnh sai giờ vẫn chạy cùng nhịp.
+const now = () => Date.now() + offset;
 
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
@@ -217,7 +222,7 @@ function find(){
 }
 
 function frame(){
-  const ms = Date.now() - race.startAt, s = Math.max(0,(ms-COUNTDOWN)/1000);
+  const ms = now() - race.startAt, s = Math.max(0,(ms-COUNTDOWN)/1000);
   $('count3').textContent = ms<COUNTDOWN-1000 ? Math.min(9,Math.ceil((COUNTDOWN-1000-ms)/1000)) : ms<COUNTDOWN ? 'GO!' : '';
   draw(s);
   const done = sim.order.filter(i=>sim.ducks[i].T<=s);
@@ -283,16 +288,16 @@ function duck(g,x,y,s,color){
 }
 
 async function send(next){
-  if(!db){race=next;render();return}
-  $('open').disabled=$('start').disabled=$('edit').disabled=$('again').disabled=true;
-  writes++;
-  try{await db.doc('race/current').set(next||{names:[],seed:0,startAt:0})}
-  catch(e){$('status').textContent='Không gửi được lên máy chủ, bạn thử bấm lại nhé.'}
-  $('again').disabled=$('start').disabled=$('edit').disabled=false; updateCount();
+  if(!store){race=next;render();return}
+  const buttons=['open','start','edit','again'].map($);
+  buttons.forEach(x=>x.disabled=true);
+  try{await store(next)}
+  catch(e){$('status').textContent='Không gửi được lên máy chủ. Kiểm tra mạng và đăng nhập rồi bấm lại nhé.'}
+  buttons.forEach(x=>x.disabled=false); updateCount();
 }
 
 $('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
-$('start').onclick=()=>{if(!muted)setSound(true);send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Date.now(),dur:+$('dur').value})};
+$('start').onclick=()=>{if(!muted)setSound(true);send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:now(),dur:+$('dur').value})};
 $('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
 $('edit').onclick=()=>send(null);
 $('find').oninput=find;
@@ -305,38 +310,47 @@ addEventListener('resize',()=>{if(race&&race.startAt&&sim){cancelAnimationFrame(
 try{$('names').value=localStorage.getItem('duck-names')||''}catch(e){}
 updateCount();
 
+function apply(v){
+  const next = v && Array.isArray(v.names) && v.names.length>=3
+    ? {names:v.names.slice(0,60).map(String),seed:v.seed>>>0,startAt:+v.startAt||0,dur:Math.min(120,Math.max(20,+v.dur||30))} : null;
+  const key=JSON.stringify(next);
+  if(key===JSON.stringify(race)) return;
+  race=next; render();
+}
+
 (async()=>{
-  const use = n => window.claude ? window.claude.use(n).catch(()=>null) : Promise.resolve(null);
-  const [d,user] = await Promise.all([use('db'),use('user')]);
-  db=d;
-  if(!db){
-    // Trên claude.ai mà không đồng bộ được thì không cho chạy cuộc đua riêng, tránh ra kết quả khác nhau.
-    if(window.claude){$('status').textContent='Chưa kết nối được cuộc đua. Bạn đăng nhập Claude rồi tải lại trang, hoặc xem trên màn hình chiếu nhé.';return}
-    render();return;
+  const config = window.FIREBASE_CONFIG;
+  if(!config){
+    render();
+    $('status').textContent+=' (Chưa cấu hình Firebase: chế độ một máy.)';
+    return;
   }
-  owner = user ? !!(await user.isOwner()) : false;
-  render();
-  let last='';
-  const apply = snap => {
-    const v = snap && (typeof snap.data==='function' ? snap.data() : snap.data);
-    const next = v && Array.isArray(v.names) && v.names.length>=3 ? {names:v.names.slice(0,60).map(String),seed:v.seed>>>0,startAt:+v.startAt,dur:Math.min(120,Math.max(20,+v.dur||30))} : null;
-    const key=JSON.stringify(next);
-    if(key===last) return;
-    last=key; race=next; render();
-  };
-  const ref = db.doc('race/current');
-  ref.onSnapshot(apply,()=>{$('status').textContent='Mất kết nối. Bạn tải lại trang nhé.'});
-  // Kênh đẩy trực tiếp có thể chậm hoặc im lặng, nên máy nào cũng tự hỏi lại mỗi 3 giây.
-  {
-    const poll = async () => {
-      let wait = 3000;
-      try{
-        // Bỏ kết quả đọc nếu máy này vừa bấm nút trong lúc đang đọc, để không quay về trạng thái cũ.
-        if(!document.hidden){const before=writes,snap=await ref.get();if(before===writes&&!snap.metadata?.fromCache) apply(snap)}
-      }catch(e){wait=15000}
-      setTimeout(poll,wait);
-    };
-    setTimeout(poll,3000);
+  // Đã cấu hình thì mặc định là người xem, đăng nhập đúng tài khoản mới được điều khiển.
+  owner = false;
+  try{
+    const sdk = n => import('https://www.gstatic.com/firebasejs/13.4.0/firebase-'+n+'.js');
+    const [A,U,D] = await Promise.all(['app','auth','database'].map(sdk));
+    const app = A.initializeApp(config), auth = U.getAuth(app), db = D.getDatabase(app);
+    const current = D.ref(db,'race/current');
+    store = next => D.set(current,next);
+    const lost = () => {$('status').textContent='Không đọc được cuộc đua. Chủ trò kiểm tra lại quy tắc Firebase nhé.'};
+    D.onValue(D.ref(db,'.info/serverTimeOffset'),snap=>{offset=snap.val()||0});
+    render();
+    D.onValue(current,snap=>apply(snap.val()),lost);
+    $('login').hidden = false;
+    $('login').onclick = () => (auth.currentUser ? U.signOut(auth) : U.signInWithPopup(auth,new U.GoogleAuthProvider()))
+      .catch(()=>{$('status').textContent='Đăng nhập không thành công, bạn thử lại nhé.'});
+    U.onAuthStateChanged(auth, async user=>{
+      let host = false;
+      // Chỉ tài khoản chủ trò đọc được "hostCheck" (xem database.rules.json).
+      if(user){try{await D.get(D.ref(db,'hostCheck'));host=true}catch(e){}}
+      $('login').textContent = user ? 'Đăng xuất' : 'Chủ trò đăng nhập';
+      if(host!==owner){owner=host;render()}
+      if(user && !host) $('status').textContent='Tài khoản này không phải chủ trò, bạn chỉ xem được thôi.';
+    });
+  }catch(e){
+    console.error(e);
+    $('status').textContent='Không kết nối được Firebase. Bạn tải lại trang nhé.';
   }
 })();
 </script>
