@@ -32,6 +32,7 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   <h1>🦆 Đua Vịt Happy Hour</h1>
   <div class="bar">
     <button id="again" hidden>Đua ván mới</button>
+    <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
     <button id="full">Toàn màn hình</button>
   </div>
 </header>
@@ -140,6 +141,44 @@ function updateCount(){
   try{localStorage.setItem('duck-names',$('names').value)}catch(e){}
 }
 
+// Tiếng vịt được tổng hợp bằng WebAudio, không cần file âm thanh.
+// Trình duyệt chỉ cho phát tiếng sau khi người dùng bấm vào trang.
+let audio = null, soundOn = false, muted = false, nextQuack = 0, cheered = 0;
+function setSound(on){
+  if(on){
+    try{audio = audio || new (window.AudioContext||window.webkitAudioContext)();audio.resume().catch(()=>{})}
+    catch(e){on=false}
+  }
+  soundOn = on;
+  $('sound').textContent = on ? '🔊 Tắt tiếng vịt' : '🔇 Bật tiếng vịt';
+  $('sound').setAttribute('aria-pressed', on);
+}
+function quack(delay=0, vol=.25){
+  if(!soundOn || !audio || audio.state!=='running') return;
+  const t=audio.currentTime+delay, len=.13+Math.random()*.08, base=260+Math.random()*180;
+  const o=audio.createOscillator(), f=audio.createBiquadFilter(), g=audio.createGain();
+  o.type='sawtooth';
+  o.frequency.setValueAtTime(base*1.25,t);
+  o.frequency.exponentialRampToValueAtTime(base*.7,t+len);
+  f.type='bandpass';f.Q.value=3;
+  f.frequency.setValueAtTime(1500,t);
+  f.frequency.exponentialRampToValueAtTime(900,t+len);
+  g.gain.setValueAtTime(.001,t);
+  g.gain.exponentialRampToValueAtTime(vol,t+.02);
+  g.gain.exponentialRampToValueAtTime(.001,t+len);
+  o.connect(f).connect(g).connect(audio.destination);
+  o.start(t);o.stop(t+len+.02);
+}
+function quacks(ms, done){
+  // Mỗi con trong top 3 về đích thì kêu hai tiếng to.
+  const top=Math.min(3,done);
+  if(top>cheered){ if(cheered>=0){quack(0,.6);quack(.22,.6)} cheered=top }
+  if(ms>=COUNTDOWN-1000 && done<3 && performance.now()>=nextQuack){
+    quack(); if(Math.random()<.35) quack(.18,.15);
+    nextQuack = performance.now()+180+Math.random()*520;
+  }
+}
+
 function render(){
   cancelAnimationFrame(raf);
   const running = !!(race && race.startAt), waiting = !!race && !running;
@@ -153,6 +192,7 @@ function render(){
   $('board').textContent = '';
   $('count3').textContent = '';
   shown = dismissed = false;
+  cheered = -1;
   if(waiting){
     $('status').textContent = owner ? 'Chờ mọi người kiểm tra tên, đủ rồi thì bấm Xuất phát.' : 'Kiểm tra xem đã có tên bạn chưa. Thiếu thì báo chủ trò nhé.';
     $('total').textContent = '✅ Sẵn sàng: '+race.names.length+' con vịt';
@@ -181,6 +221,8 @@ function frame(){
   $('count3').textContent = ms<COUNTDOWN-1000 ? Math.min(9,Math.ceil((COUNTDOWN-1000-ms)/1000)) : ms<COUNTDOWN ? 'GO!' : '';
   draw(s);
   const done = sim.order.filter(i=>sim.ducks[i].T<=s);
+  if(cheered<0) cheered = Math.min(3,done.length); // vào xem muộn thì không kêu bù
+  quacks(ms, done.length);
   const lead = done.length>=3 ? sim.order.slice(0,3)
     : sim.ducks.map((d,i)=>i).sort((a,b)=>{const A=sim.ducks[a],B=sim.ducks[b];return (pos(B,s)-pos(A,s))||(A.T-B.T)}).slice(0,3);
   const key = lead.join()+(s>0);
@@ -250,7 +292,8 @@ async function send(next){
 }
 
 $('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
-$('start').onclick=()=>send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Date.now(),dur:+$('dur').value});
+$('start').onclick=()=>{if(!muted)setSound(true);send({names:race.names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Date.now(),dur:+$('dur').value})};
+$('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
 $('edit').onclick=()=>send(null);
 $('find').oninput=find;
 $('again').onclick=()=>send(null);
