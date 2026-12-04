@@ -29,6 +29,13 @@ Khi `firebase-config.js` là `null`, game chạy ở chế độ một máy.
 
 **Join:** mở link mời, hoặc nhập mã phòng rồi bấm **Join: vào phòng**. Không cần đăng nhập Google.
 
+## Đua có thử thách
+
+Ở kiểu **Người chơi tự điền tên**, host đánh dấu **⚡ Có thử thách** trước khi xuất phát (ván từ 60 giây).
+Trong khi đua có 3 đợt, mỗi đợt 6 giây: bấm nhanh, bắt vịt, tính nhẩm hoặc đèn xanh.
+Vượt qua thì vịt được 🚀 tăng tốc hoặc 🌊 cưỡi sóng. Trượt không bị phạt.
+Thử thách được chấm trên máy người chơi, nên chỉ phù hợp cho trò chơi vui.
+
 **🏁 Bảng xếp hạng** cho xem thứ tự về đích. **📜 Lịch sử** cho host xem lại và xoá các ván mình đã đua.
 
 ## Lưu ý

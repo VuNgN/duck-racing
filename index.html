@@ -139,6 +139,20 @@ canvas{display:block;width:100%}
   </div>
 </div>
 <style>
+#quest{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);width:min(440px,94%);z-index:4;background:var(--card);border:3px solid var(--accent);border-radius:20px;padding:12px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#quest h2{margin:0;font-size:22px}
+#quest .big{font-size:22px;padding:14px 28px;margin:6px;touch-action:manipulation;user-select:none}
+#quest .red{background:#d32f2f;color:#fff}
+#quest .green{background:#1e9e4a;color:#fff}
+#quest .pen{position:relative;height:150px}
+#quest .duckbtn{position:absolute;font-size:34px;padding:2px 10px;touch-action:manipulation}
+</style>
+<div id="quest" hidden role="dialog" aria-label="Thử thách">
+  <h2 id="questtitle"></h2>
+  <div id="questtime"></div>
+  <div id="questbody"></div>
+</div>
+<style>
 #rank{position:fixed;inset:0;background:rgba(5,25,30,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:6}
 #rank .panel{width:min(480px,100%);max-height:100%;display:flex;flex-direction:column}
 #rank h2{margin:0 0 10px}
@@ -204,6 +218,7 @@ canvas{display:block;width:100%}
       <button id="edit">Sửa danh sách</button>
     </div>
     <div id="lobbyhost" hidden>
+      <label><input type="checkbox" id="withch"> ⚡ Có thử thách</label>
       <label>Thời gian đua <select id="dur2"></select></label>
       <button class="go" id="start2">Xuất phát!</button>
     </div>
@@ -243,7 +258,16 @@ const now = () => Date.now() + offset;
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 
 // Thứ tự về đích là một hoán vị ngẫu nhiên đều: ai cũng có cơ hội như nhau.
-function build(names, seed, dur){
+// Đua có thử thách: ba đợt, mở lúc 20%, 45%, 70% thời gian đua, mỗi đợt 6 giây.
+// Phần thưởng chỉ có tác dụng 8 giây sau khi mở đợt, đủ để mọi máy nhận được trước,
+// nhờ vậy mọi máy tính ra cùng một cuộc đua.
+const SLOTS = [['s1',.2],['s2',.45],['s3',.7]], ANSWER = 6, APPLY = 8, MIN_CH_DUR = 60;
+const REWARDS = {dash:{icon:'🚀',gain:.05,over:1,text:'tăng tốc'}, wave:{icon:'🌊',gain:.06,over:5,text:'cưỡi sóng'}};
+// Số giây được "đi trước" nhờ phần thưởng, tính tại thời điểm s.
+function bonus(d, s, dur){
+  return d.boosts.reduce((v,b)=>{const r=REWARDS[b.type];return v+r.gain*dur*Math.min(1,Math.max(0,(s-b.at)/r.over))},0);
+}
+function build(names, seed, dur, boosts=[]){
   const r = rng(seed), order = names.map((_,i)=>i);
   for(let i=order.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
   let t = 26;
@@ -257,11 +281,22 @@ function build(names, seed, dur){
   });
   // Co giãn để con thứ 3 về đích đúng sau thời gian đã chọn.
   const f = dur / ducks[order[2]].T;
-  ducks.forEach(d=>d.T*=f);
-  return {ducks, order, end:t*f};
+  // base: thời gian bơi khi không có thưởng; T: thời điểm thật sự về đích.
+  ducks.forEach((d,i)=>{
+    d.base=d.T*f; d.boosts=boosts[i]||[]; d.dur=dur;
+    let lo=0, hi=d.base;
+    if(d.boosts.length) for(let k=0;k<40;k++){const mid=(lo+hi)/2;if(mid+bonus(d,mid,dur)>=d.base) hi=mid; else lo=mid}
+    d.T=hi;
+  });
+  if(boosts.some(b=>b&&b.length)){
+    order.sort((a,b)=>ducks[a].T-ducks[b].T);
+    order.forEach((idx,rank)=>{ducks[idx].rank=rank});
+  }
+  return {ducks, order, end:Math.max(...ducks.map(d=>d.T))};
 }
 function pos(d, s){
-  const u = Math.min(1, Math.max(0, s/d.T));
+  if(s>=d.T) return 1;
+  const u = Math.min(1, Math.max(0, (s+bonus(d,s,d.dur))/d.base));
   if(u>=1) return 1;
   return u + d.w.reduce((v,w)=>v+w.a*Math.sin(w.k*Math.PI*u),0);
 }
@@ -434,6 +469,7 @@ function quacks(ms, done){
 
 function render(){
   cancelAnimationFrame(raf);
+  closeChallenge();
   stopClip();
   const running = !!(race && race.startAt), waiting = !!race && !running;
   $('histbtn').hidden = !owner;
@@ -474,7 +510,7 @@ function render(){
     $('status').textContent = owner ? 'Nhập tên mọi người rồi bấm Xuất phát.' : 'Đang chờ chủ trò cho vịt xuất phát…';
     return;
   }
-  sim = build(race.names, race.seed, race.dur);
+  sim = simulate();
   frame();
 }
 
@@ -484,6 +520,73 @@ function find(){
   const q = fold($('find').value); let n = 0;
   for(const li of $('list').children){const hit=!!q&&fold(li.dataset.name).includes(q);li.classList.toggle('hit',hit);if(hit)n++}
   $('found').textContent = !q ? '' : n ? 'Tìm thấy '+n+' tên (được tô vàng).' : 'Chưa có tên này.';
+}
+
+// Phần thưởng người chơi đã giành được trong ván hiện tại, đọc từ phòng.
+let allBoosts = {}, sendBoost = null, active = null, tried = new Set(), savedRace = 0;
+function boostList(){
+  if(!race.ch) return [];
+  return race.runners.map(id=>SLOTS.filter(([slot])=>allBoosts[slot]?.[id]?.race===race.startAt && REWARDS[allBoosts[slot][id].type])
+    .map(([slot,at])=>({at:at*race.dur+APPLY,type:allBoosts[slot][id].type})));
+}
+const simulate = () => build(race.names, race.seed, race.dur, boostList());
+function closeChallenge(){
+  if(active) active.timers.forEach(clearTimeout);
+  active=null; $('quest').hidden=true;
+}
+function challengeTick(s){
+  if(!race.ch){return}
+  const open = SLOTS.find(([,at])=>s>=at*race.dur && s<at*race.dur+ANSWER);
+  const mine = race.runners.indexOf(myId);
+  if(active && (!open || open[0]!==active.slot)){
+    if(!active.done) closeChallenge();
+    else if(s>=active.until) closeChallenge();
+  }
+  if(!open) return;
+  const [slot,at]=open, left=Math.max(0,Math.ceil(at*race.dur+ANSWER-s));
+  if(mine<0){$('status').textContent='⚡ Người chơi đang làm thử thách…';return}
+  const key=race.startAt+slot;
+  if(!active && !tried.has(key)) openChallenge(slot, key, at*race.dur+APPLY+2);
+  if(active && !active.done) $('questtime').textContent='⏱ '+left+' giây';
+}
+function openChallenge(slot, key, until){
+  const k=SLOTS.findIndex(x=>x[0]===slot), r=rng((race.seed+7919*(k+1))>>>0);
+  const mine=active={slot,until,done:false,timers:[]};
+  const box=$('questbody'), el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e};
+  box.replaceChildren(); $('quest').hidden=false;
+  const finish = async win => {
+    if(mine.done || active!==mine) return;
+    mine.done=true; tried.add(key); $('questtime').textContent='';
+    if(!win){box.replaceChildren(el('p','😅 Trượt rồi, đợi đợt sau nhé!'));return}
+    const type=Math.random()<.5?'dash':'wave', reward=REWARDS[type];
+    box.replaceChildren(el('p','Đang gửi…'));
+    try{
+      await sendBoost(slot,{type,race:race.startAt});
+      box.replaceChildren(el('p',reward.icon+' Giỏi quá! Vịt của bạn sắp được '+reward.text+'.'));
+    }catch(e){console.error(e);box.replaceChildren(el('p','Gửi chậm mất rồi, đợt sau nhé!'))}
+  };
+  const kind=['tap','catch','math','light'][Math.floor(r()*4)];
+  if(kind==='tap'){
+    let n=15; const b=el('button','Bấm! còn '+n,'big');
+    b.onclick=()=>{n--;b.textContent='Bấm! còn '+n;if(n<=0) finish(true)};
+    $('questtitle').textContent='👆 Bấm nhanh 15 lần'; box.append(b);
+  }else if(kind==='catch'){
+    let n=3; const area=el('div',undefined,'pen'), d=el('button','🦆','duckbtn');
+    const hop=()=>{d.style.left=Math.random()*80+'%';d.style.top=Math.random()*60+'%'};
+    const move=()=>{hop();mine.timers.push(setTimeout(move,850))};
+    d.onclick=()=>{n--;$('questtitle').textContent='🎯 Bắt vịt: còn '+n+' lần';if(n<=0) finish(true); else hop()};
+    $('questtitle').textContent='🎯 Bắt vịt: chạm 3 lần'; area.append(d); box.append(area); move();
+  }else if(kind==='math'){
+    const a=3+Math.floor(r()*12), b=3+Math.floor(r()*12), right=a+b;
+    const options=[right,right+1+Math.floor(r()*3),right-1-Math.floor(r()*3)].sort(()=>r()-.5);
+    $('questtitle').textContent='🧮 '+a+' + '+b+' = ?';
+    box.append(...options.map(v=>{const btn=el('button',String(v),'big');btn.onclick=()=>finish(v===right);return btn}));
+  }else{
+    let green=false; const b=el('button','Chờ đèn xanh…','big red');
+    mine.timers.push(setTimeout(()=>{green=true;b.textContent='BẤM!';b.className='big green'},1200+r()*2200));
+    b.onclick=()=>finish(green);
+    $('questtitle').textContent='🚦 Đèn xanh mới được bấm'; box.append(b);
+  }
 }
 
 function frame(){
@@ -505,6 +608,14 @@ function frame(){
       const e=document.createElement('span');e.className='chip';e.textContent=['🥇','🥈','🥉'][k]+' '+sim.ducks[i].name;return e}));
   }
   $('status').textContent = ms<COUNTDOWN ? 'Chuẩn bị…' : done.length>=3 ? 'Đã có top 3!' : 'Đang đua: '+race.names.length+' con vịt';
+  if(ms>=COUNTDOWN) challengeTick(s);
+  // Ván có thử thách: thứ hạng chỉ chốt sau đợt cuối, lúc đó chủ phòng mới lưu lịch sử.
+  if(race.ch && owner && savedRace!==race.startAt && s>=SLOTS[2][1]*race.dur+APPLY+1){
+    savedRace=race.startAt;
+    // Nhớ ván đã lưu, để tải lại trang không làm sống lại bản ghi chủ phòng đã xoá.
+    let seen; try{seen=localStorage.getItem('duck-saved')}catch(e){}
+    if(seen!==String(race.startAt)){try{localStorage.setItem('duck-saved',String(race.startAt))}catch(e){} saveHistory(race,sim)}
+  }
   if(done.length>=3 && !shown && s>sim.ducks[sim.order[2]].T+1.2){shown=true; if(!dismissed) podium()}
   if(s < sim.end+2) raf = requestAnimationFrame(frame);
 }
@@ -602,6 +713,9 @@ function draw(s){
     g.fillStyle='#062a33';
     let t=d.name; while(t.length>1 && g.measureText(t).width>label-8) t=t.slice(0,-2)+'…';
     g.fillText(t,8,6+i*H+H/2);
+    const boost=d.boosts.find(b=>moving&&s>=b.at&&s<b.at+Math.max(2,REWARDS[b.type].over));
+    if(boost){g.font=size*.7+'px sans-serif';g.fillStyle='#000';g.fillText(REWARDS[boost.type].icon,x-size*1.35,y)}
+    if(race.ch && race.runners[i]===myId){g.strokeStyle='#ffd23f';g.lineWidth=3;g.strokeRect(2,7+i*H,W-4,H-2)}
     if(p>=1&&d.rank<3){g.font=size*.7+'px sans-serif';g.fillText(['🥇','🥈','🥉'][d.rank],x-size*1.4,y)}
   });
 }
@@ -627,18 +741,30 @@ async function send(next){
 }
 
 $('open').onclick=()=>send({names:parseNames(),seed:0,startAt:0});
-async function startRace(names,dur){
+async function saveHistory(r, m){
+  try{await archive.save({startAt:r.startAt,dur:r.dur,ranking:m.order.map(i=>r.names[i])})}
+  catch(e){console.error(e);$('status').textContent='Chưa lưu được lịch sử. Kiểm tra quy tắc Firebase.'}
+}
+async function startRace(names,dur,runners){
   if(!muted)setSound(true);
   const next={names,seed:crypto.getRandomValues(new Uint32Array(1))[0],startAt:Math.round(now()),dur};
+  if(runners) Object.assign(next,{ch:true,runners,dur:Math.max(MIN_CH_DUR,dur)});
   if(!await send(next)) return;
   // Lưu riêng, sau khi đã xuất phát: lỗi lưu lịch sử không làm hỏng ván đua.
-  const m=build(next.names,next.seed,next.dur);
-  try{await archive.save({startAt:next.startAt,dur:next.dur,ranking:m.order.map(i=>next.names[i])})}
-  catch(e){console.error(e);$('status').textContent='Ván đua vẫn chạy nhưng chưa lưu được lịch sử. Kiểm tra quy tắc Firebase.';alert($('status').textContent)}
+  if(!next.ch) await saveHistory(next,build(next.names,next.seed,next.dur));
 }
 $('start').onclick=()=>startRace(race.names,+$('dur').value);
-$('start2').onclick=()=>{const names=entrants().map(id=>players[id]);if(names.length>=3) startRace(names,+$('dur2').value)};
+$('start2').onclick=()=>{
+  const ids=entrants();
+  if(ids.length>=3) startRace(ids.map(id=>players[id]),+$('dur2').value,$('withch').checked?ids:null);
+};
 $('dur2').innerHTML=$('dur').innerHTML;
+// Có thử thách thì ván phải dài ít nhất 60 giây.
+$('withch').onchange=()=>{
+  const on=$('withch').checked;
+  for(const o of $('dur2').options) o.disabled = on && +o.value<MIN_CH_DUR;
+  if(on && +$('dur2').value<MIN_CH_DUR) $('dur2').value=String(MIN_CH_DUR);
+};
 $('histbtn').onclick=showHistory;
 $('histclose').onclick=()=>{$('hist').hidden=true};
 $('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
@@ -659,6 +785,7 @@ updateCount();
 function apply(v){
   const next = v && Array.isArray(v.names) && v.names.length>=3
     ? {names:v.names.slice(0,60).map(String),seed:v.seed>>>0,startAt:+v.startAt||0,dur:Math.min(120,Math.max(20,+v.dur||30))} : null;
+  if(next && v.ch && Array.isArray(v.runners)) Object.assign(next,{ch:true,runners:v.runners.slice(0,60).map(String)});
   const key=JSON.stringify(next);
   if(key===JSON.stringify(race)) return;
   race=next; render();
@@ -706,7 +833,7 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       room = hostId = stop = null; race = null; owner = false;
       inRoom = false; players = {}; gameMode = 'list';
       $('lobby').hidden = $('modepick').hidden = true; $('myname').value='';
-      cancelAnimationFrame(raf); stopClip();
+      cancelAnimationFrame(raf); stopClip(); closeChallenge(); allBoosts = {};
       ['setup','ready','pond','win','rank','hist','room','again','results','histbtn','login','leave','copy','actsetup','hostbar','lobbyhost'].forEach(id=>$(id).hidden=true);
       $('board').textContent='';
       $('home').hidden=false;
@@ -726,10 +853,16 @@ const remember = (uid,code) => {try{if(code===undefined)return localStorage.getI
       const update = data => {
         const mode = data.mode==='join' ? 'join' : 'list', changed = mode!==gameMode;
         gameMode = mode; players = data.players || {};
-        const before = race; apply(data.race);
+        const before = race, boosted = JSON.stringify(data.boosts||{});
+        const changedBoosts = boosted!==JSON.stringify(allBoosts);
+        allBoosts = data.boosts || {}; apply(data.race);
+        // Có phần thưởng mới: tính lại cuộc đua mà không chạy lại từ đầu.
+        if(race===before && changedBoosts && race?.ch && sim){sim = simulate(); cancelAnimationFrame(raf); frame()}
         if(race===before){ if(changed) render(); else if(!$('lobby').hidden) renderLobby() }
       };
       inRoom = true; race = null; gameMode = first.val().mode==='join' ? 'join' : 'list'; players = first.val().players || {};
+      allBoosts = first.val().boosts || {};
+      sendBoost = (slot,value) => D.set(roomRef(code,'/boosts/'+slot+'/'+myId),value);
       refresh(); render(); apply(first.val().race);
       if(players[myId]) $('myname').value = players[myId];
       stop = D.onValue(roomRef(code),snap=>{if(snap.val()) update(snap.val())},()=>say('Không đọc được phòng này. Kiểm tra lại quy tắc Firebase nhé.'));

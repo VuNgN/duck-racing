@@ -9,6 +9,13 @@
             ".write": "auth != null && auth.uid === $player && root.child('rooms').child($room).child('mode').val() === 'join' && !root.child('rooms').child($room).child('race').exists()",
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 24"
           }
+        },
+        "boosts": {
+          "$slot": {
+            "$player": {
+              ".write": "auth != null && auth.uid === $player && root.child('rooms').child($room).child('race/ch').val() === true && root.child('rooms').child($room).child('players').child($player).exists() && newData.child('race').val() === root.child('rooms').child($room).child('race/startAt').val() && (!data.exists() || data.child('race').val() !== root.child('rooms').child($room).child('race/startAt').val()) && (newData.child('type').val() === 'dash' || newData.child('type').val() === 'wave') && (($slot === 's1' && now >= root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 200 - 1500 && now < root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 200 + 7500) || ($slot === 's2' && now >= root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 450 - 1500 && now < root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 450 + 7500) || ($slot === 's3' && now >= root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 700 - 1500 && now < root.child('rooms').child($room).child('race/startAt').val() + 10000 + root.child('rooms').child($room).child('race/dur').val() * 700 + 7500))"
+            }
+          }
         }
       }
     },
