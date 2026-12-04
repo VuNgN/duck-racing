@@ -33,6 +33,7 @@ header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:s
   <div class="bar">
     <button id="again" hidden>Đua ván mới</button>
     <button id="sound" aria-pressed="false">🔇 Bật tiếng vịt</button>
+    <button id="results" hidden>🏁 Bảng xếp hạng</button>
     <button id="login" hidden>Chủ trò đăng nhập</button>
     <button id="full">Toàn màn hình</button>
   </div>
@@ -98,7 +99,29 @@ canvas{display:block;width:100%}
   <div class="panel">
     <h2>🎉 Top 3 nhận quà 🎁</h2>
     <div class="podium" id="podium"></div>
-    <button id="close">Xem đường đua</button>
+    <div class="bar" style="justify-content:center">
+      <button class="go" id="more">Xem đủ bảng xếp hạng</button>
+      <button id="close">Xem đường đua</button>
+    </div>
+  </div>
+</div>
+<style>
+#rank{position:fixed;inset:0;background:rgba(5,25,30,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:6}
+#rank .panel{width:min(480px,100%);max-height:100%;display:flex;flex-direction:column}
+#rank h2{margin:0 0 10px}
+#ranklist{list-style:none;margin:0 0 12px;padding:0;overflow-y:auto;min-height:0;text-align:left}
+#ranklist li{display:flex;gap:10px;padding:5px 10px;border-bottom:1px solid var(--line)}
+#ranklist li.top{font-weight:800}
+#ranklist .no{width:2.4em;flex:none}
+#ranklist .name{flex:1;min-width:0;overflow-wrap:anywhere}
+#ranklist .time{color:var(--mute);white-space:nowrap}
+</style>
+<div id="rank" hidden role="dialog" aria-label="Bảng xếp hạng">
+  <div class="panel">
+    <h2>🏁 Bảng xếp hạng</h2>
+    <p id="rankinfo"></p>
+    <ol id="ranklist"></ol>
+    <div><button id="rankclose">Đóng</button></div>
   </div>
 </div>
 </main>
@@ -198,6 +221,8 @@ function render(){
   $('count3').textContent = '';
   shown = dismissed = false;
   cheered = -1;
+  finished = 0;
+  $('rank').hidden = $('results').hidden = true;
   if(waiting){
     $('status').textContent = owner ? 'Chờ mọi người kiểm tra tên, đủ rồi thì bấm Xuất phát.' : 'Kiểm tra xem đã có tên bạn chưa. Thiếu thì báo chủ trò nhé.';
     $('total').textContent = '✅ Sẵn sàng: '+race.names.length+' con vịt';
@@ -228,6 +253,8 @@ function frame(){
   const done = sim.order.filter(i=>sim.ducks[i].T<=s);
   if(cheered<0) cheered = Math.min(3,done.length); // vào xem muộn thì không kêu bù
   quacks(ms, done.length);
+  if(done.length!==finished){finished=done.length;if(!$('rank').hidden)ranking()}
+  $('results').hidden = !finished;
   const lead = done.length>=3 ? sim.order.slice(0,3)
     : sim.ducks.map((d,i)=>i).sort((a,b)=>{const A=sim.ducks[a],B=sim.ducks[b];return (pos(B,s)-pos(A,s))||(A.T-B.T)}).slice(0,3);
   const key = lead.join()+(s>0);
@@ -239,6 +266,18 @@ function frame(){
   $('status').textContent = ms<COUNTDOWN ? 'Chuẩn bị…' : done.length>=3 ? 'Đã có top 3!' : 'Đang đua: '+race.names.length+' con vịt';
   if(done.length>=3 && !shown && s>sim.ducks[sim.order[2]].T+1.2){shown=true; if(!dismissed) podium()}
   if(s < sim.end+2) raf = requestAnimationFrame(frame);
+}
+
+// Chỉ liệt kê những con đã về đích, theo đúng thứ tự; danh sách dài ra dần khi vịt cán đích.
+let finished = 0;
+function ranking(){
+  const rows = sim.order.slice(0,finished).map((i,k)=>{
+    const li=document.createElement('li');if(k<3)li.className='top';
+    for(const [cls,text] of [['no',['🥇','🥈','🥉'][k]||(k+1)+'.'],['name',sim.ducks[i].name],['time',sim.ducks[i].T.toFixed(2)+' giây']]){
+      const e=document.createElement('span');e.className=cls;e.textContent=text;li.append(e)}
+    return li});
+  $('ranklist').replaceChildren(...rows);
+  $('rankinfo').textContent = finished<sim.ducks.length ? 'Đã về đích '+finished+'/'+sim.ducks.length+', đang chờ các vịt còn lại…' : 'Đủ '+finished+' vịt đã về đích.';
 }
 
 function podium(){
@@ -302,6 +341,9 @@ $('sound').onclick=()=>{muted=soundOn;setSound(!soundOn);quack()};
 $('edit').onclick=()=>send(null);
 $('find').oninput=find;
 $('again').onclick=()=>send(null);
+$('results').onclick=$('more').onclick=()=>{dismissed=true;$('win').hidden=true;ranking();$('rank').hidden=false};
+$('rankclose').onclick=()=>{$('rank').hidden=true};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('rank').hidden=true});
 $('close').onclick=()=>{dismissed=true;$('win').hidden=true};
 $('names').oninput=updateCount;
 $('sample').onclick=()=>{$('names').value=Array.from({length:30},(_,i)=>'Vịt số '+(i+1)).join('\n');updateCount()};

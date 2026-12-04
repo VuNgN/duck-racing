@@ -22,6 +22,7 @@ Khi `firebase-config.js` còn là `null`, game chạy ở chế độ một máy
 2. Dán danh sách tên (mỗi dòng một người, 3–60 người), bấm **Sẵn sàng**.
 3. Gửi link cho mọi người kiểm tra tên (người xem không cần đăng nhập).
 4. Chọn thời gian đua rồi bấm **Xuất phát!**
+   Bấm **🏁 Bảng xếp hạng** để xem thứ tự về đích của tất cả vịt.
 5. Chơi xong bấm **Đua ván mới** để xoá danh sách trên máy chủ.
 
 ## Lưu ý
